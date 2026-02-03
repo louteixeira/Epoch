@@ -1,0 +1,40 @@
+from django.contrib import admin
+from .models import Spool, Printer, Print, PrintCategory, PrintJob, PrintJobArtifact
+
+
+@admin.register(Spool)
+class SpoolAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "material", "color_name")
+    list_filter = ("material", "brand")
+    search_fields = ("color_name", "brand")
+
+
+@admin.register(Printer)
+class PrinterAdmin(admin.ModelAdmin):
+    list_display = ("name", "brand", "model")
+    list_filter = ("brand",)
+    search_fields = ("name", "model")
+
+
+@admin.register(PrintCategory)
+class PrintCategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "color_hex")
+
+
+@admin.register(Print)
+class PrintAdmin(admin.ModelAdmin):
+    list_display = ("name", "category")
+    list_filter = ("category",)
+    search_fields = ("name", "description")
+
+
+@admin.register(PrintJob)
+class PrintJobAdmin(admin.ModelAdmin):
+    list_display = ("title", "filename", "outcome", "printer", "started_at")
+    list_filter = ("outcome", "printer", "started_at")
+    search_fields = ("title", "filename")
+
+
+@admin.register(PrintJobArtifact)
+class PrintJobArtifactAdmin(admin.ModelAdmin):
+    list_display = ("print_job", "artifact")
