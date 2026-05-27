@@ -39,16 +39,35 @@ export const api = {
         const response = await client.get<Printer[]>('/printers/');
         return response.data;
     },
+    createPrinter: async (printerData: any) => {
+        const response = await client.post<Printer>('/printers/', printerData);
+        return response.data;
+    },
     getSpools: async () => {
         const response = await client.get<Spool[]>('/spools/');
+        return response.data;
+    },
+    createSpool: async (spoolData: any) => {
+        const response = await client.post<Spool>('/spools/', spoolData);
         return response.data;
     },
     getPrintJobs: async () => {
         const response = await client.get<any[]>('/print-jobs/');
         return response.data;
     },
+    createPrintJob: async (jobData: any) => {
+        const response = await client.post<PrintJob>('/print-jobs/', jobData);
+        return response.data;
+    },
     getPrints: async () => {
         const response = await client.get<any[]>('/prints/');
         return response.data;
+    },
+    deleteSpool: async (id: number) => {
+        await client.delete(`/spools/${id}/`);
+    },
+    deletePrintJob: async (id: number) => {
+        await client.delete(`/print-jobs/${id}/`);
     }
 };
+

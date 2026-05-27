@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-// import { api } from '../api/endpoints';
+import { api } from '../api/endpoints';
 import type { PrintJob } from '../api/endpoints';
 import Timeline from '../components/Timeline';
 import EvolutionCharts from '../components/EvolutionCharts';
@@ -45,25 +45,10 @@ const Portfolio: React.FC = () => {
     });
     const [loading, setLoading] = useState(true);
 
-    // Mock Data for Visualization
-    const mockJobs: PrintJob[] = [
-        { id: 10, print_name: "T-Rex Skull", printer: 1, started_at: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(), ended_at: new Date(Date.now()).toISOString(), status: 'success', duration_seconds: 7200, material_used_g: 45 },
-        { id: 9, print_name: "Calibration Cube", printer: 1, started_at: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(), ended_at: new Date(Date.now() - 1000 * 60 * 60 * 23.5).toISOString(), status: 'success', duration_seconds: 1800, material_used_g: 5 },
-        { id: 8, print_name: "Phone Stand", printer: 2, started_at: new Date(Date.now() - 1000 * 60 * 60 * 26).toISOString(), ended_at: null, status: 'failed', duration_seconds: 1200, material_used_g: 8 }, // Failed early
-        { id: 7, print_name: "Plant Pot", printer: 1, started_at: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(), ended_at: new Date(Date.now() - 1000 * 60 * 60 * 44).toISOString(), status: 'success', duration_seconds: 14400, material_used_g: 120 },
-        { id: 6, print_name: "Lithophane", printer: 1, started_at: new Date(Date.now() - 1000 * 60 * 60 * 50).toISOString(), ended_at: new Date(Date.now() - 1000 * 60 * 60 * 46).toISOString(), status: 'success', duration_seconds: 14400, material_used_g: 35 },
-        { id: 5, print_name: "Gridfinity Bin", printer: 2, started_at: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(), ended_at: new Date(Date.now() - 1000 * 60 * 60 * 71).toISOString(), status: 'success', duration_seconds: 3600, material_used_g: 25 },
-        { id: 4, print_name: "Gridfinity Bin", printer: 2, started_at: new Date(Date.now() - 1000 * 60 * 60 * 74).toISOString(), ended_at: new Date(Date.now() - 1000 * 60 * 60 * 73).toISOString(), status: 'success', duration_seconds: 3600, material_used_g: 25 },
-        { id: 3, print_name: "Headphone Hook", printer: 1, started_at: new Date(Date.now() - 1000 * 60 * 60 * 96).toISOString(), ended_at: new Date(Date.now() - 1000 * 60 * 60 * 94).toISOString(), status: 'success', duration_seconds: 7200, material_used_g: 40 },
-        { id: 2, print_name: "Benchy", printer: 1, started_at: new Date(Date.now() - 1000 * 60 * 60 * 120).toISOString(), ended_at: new Date(Date.now() - 1000 * 60 * 60 * 118.5).toISOString(), status: 'success', duration_seconds: 5400, material_used_g: 12 },
-        { id: 1, print_name: "Test Print", printer: 1, started_at: new Date(Date.now() - 1000 * 60 * 60 * 125).toISOString(), ended_at: null, status: 'failed', duration_seconds: 600, material_used_g: 2 },
-    ];
-
     useEffect(() => {
         const fetchData = async () => {
             try {
-                // TODO: Replace mockJobs with real API data
-                const data = mockJobs;
+                const data = await api.getPrintJobs();
                 setJobs(data);
 
                 // Quick Stats Calc
@@ -78,6 +63,13 @@ const Portfolio: React.FC = () => {
                         successRate: Math.round((successCount / totalJobs) * 100),
                         filamentUsed: parseFloat((totalFilament / 1000).toFixed(1)),
                         totalJobs
+                    });
+                } else {
+                    setStats({
+                        totalTime: 0,
+                        successRate: 0,
+                        filamentUsed: 0,
+                        totalJobs: 0
                     });
                 }
             } catch (e) {

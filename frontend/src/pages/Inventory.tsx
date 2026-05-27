@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Plus } from 'lucide-react';
+import { Search, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { Spool } from '../api/endpoints';
+import AddSpoolModal from '../components/AddSpoolModal';
+import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
 
-const SpoolCard = ({ spool }: { spool: Spool }) => {
+const SpoolCard = ({ spool, onDelete }: { spool: Spool, onDelete: (id: number) => void }) => {
     // Convert backend weight fields (might be strings or numbers depending on backend strictness, but interface says number)
     // Ensure we handle defaults safely
     const initial = spool.weight_initial_g || 1000;
@@ -11,13 +13,25 @@ const SpoolCard = ({ spool }: { spool: Spool }) => {
     const percentage = Math.min(100, Math.max(0, (remaining / initial) * 100));
 
     return (
-        <div className="group bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1">
+        <div className="group bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1 relative">
             <div className="flex items-start justify-between mb-4">
                 <div
                     className="w-10 h-10 rounded-full shadow-inner border border-black/5"
                     style={{ backgroundColor: spool.color_hex }}
                 />
-                <span className="text-xs font-bold text-gray-400 bg-gray-50 px-2 py-1 rounded-md">{spool.material}</span>
+                <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-gray-400 bg-gray-50 px-2 py-1 rounded-md">{spool.material}</span>
+                    <button
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onDelete(spool.id);
+                        }}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all duration-200 cursor-pointer"
+                        title="Delete Spool"
+                    >
+                        <Trash2 size={14} />
+                    </button>
+                </div>
             </div>
 
             <h4 className="font-bold text-gray-900 group-hover:text-blue-600 transition-colors mb-0.5">{spool.color_name}</h4>
@@ -44,21 +58,48 @@ const Inventory: React.FC = () => {
     const [spools, setSpools] = useState<Spool[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [isModalOpen, setIsModalOpen] = useState(false);
+
+    const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+
+    const fetchData = async () => {
+        try {
+            const data = await api.getSpools();
+            setSpools(data);
+        } catch (err) {
+            setError('Failed to load inventory');
+            console.error(err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const data = await api.getSpools();
-                setSpools(data);
-            } catch (err) {
-                setError('Failed to load inventory');
-                console.error(err);
-            } finally {
-                setLoading(false);
-            }
-        };
         fetchData();
     }, []);
+
+    const handleDeleteClick = (id: number) => {
+        setDeleteTargetId(id);
+        setIsDeleteModalOpen(true);
+    };
+
+    const handleDeleteConfirm = async () => {
+        if (deleteTargetId === null) return;
+        setDeleting(true);
+        try {
+            await api.deleteSpool(deleteTargetId);
+            await fetchData();
+            setIsDeleteModalOpen(false);
+        } catch (err) {
+            console.error("Failed to delete spool", err);
+            alert("Failed to delete spool. Check console.");
+        } finally {
+            setDeleting(false);
+            setDeleteTargetId(null);
+        }
+    };
 
     const filteredSpools = spools.filter(spool => {
         if (filter === 'All') return true;
@@ -107,16 +148,41 @@ const Inventory: React.FC = () => {
 
             {/* Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {filteredSpools.map(spool => <SpoolCard key={spool.id} spool={spool} />)}
+                {filteredSpools.map(spool => (
+                    <SpoolCard
+                        key={spool.id}
+                        spool={spool}
+                        onDelete={handleDeleteClick}
+                    />
+                ))}
 
                 {/* Add New Ghost Card */}
-                <button className="group flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-200 hover:border-blue-400 hover:bg-blue-50/30 transition-all h-full min-h-[160px]">
+                <button
+                    onClick={() => setIsModalOpen(true)}
+                    className="group flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-200 hover:border-blue-400 hover:bg-blue-50/30 transition-all h-full min-h-[160px] cursor-pointer"
+                >
                     <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mb-3 group-hover:bg-blue-100 transition-all">
                         <Plus className="text-gray-400 group-hover:text-blue-600" size={20} />
                     </div>
                     <span className="text-sm font-bold text-gray-400 group-hover:text-blue-600">New Spool</span>
                 </button>
             </div>
+
+            <AddSpoolModal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                onSpoolAdded={fetchData}
+            />
+
+            <DeleteConfirmationModal
+                isOpen={isDeleteModalOpen}
+                onClose={() => setIsDeleteModalOpen(false)}
+                onConfirm={handleDeleteConfirm}
+                title="Delete Spool"
+                message="Are you sure you want to delete this spool from your inventory? This action cannot be undone."
+                warningMessage="Warning: Any creations associated with this spool will not be deleted, but they will lose their spool assignment."
+                loading={deleting}
+            />
         </div>
     );
 };

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
-import api from '../lib/api';
+import { api } from '../api/endpoints';
 
 interface AddSpoolModalProps {
     isOpen: boolean;
@@ -15,7 +15,7 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
         color_hex: '#000000',
         material: 'PLA',
         initial_weight_grams: 1000,
-        brand: '',
+        brand: 'Generic',
     });
 
     if (!isOpen) return null;
@@ -29,7 +29,7 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
         e.preventDefault();
         setLoading(true);
         try {
-            await api.post('spools/', formData);
+            await api.createSpool(formData);
             onSpoolAdded();
             onClose();
         } catch (error) {
@@ -41,56 +41,70 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
     };
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-gray-800 rounded-xl w-full max-w-md border border-gray-700 shadow-2xl overflow-hidden">
-                <div className="p-4 border-b border-gray-700 flex justify-between items-center">
-                    <h2 className="text-xl font-semibold text-white">Add New Spool</h2>
-                    <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
-                        <X size={24} />
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-xs">
+            <div className="bg-white rounded-2xl w-full max-w-md border border-gray-100 shadow-2xl overflow-hidden text-gray-800">
+                <div className="p-5 border-b border-gray-100 flex justify-between items-center">
+                    <h2 className="text-xl font-bold text-gray-900">Add New Spool</h2>
+                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer">
+                        <X size={20} />
                     </button>
                 </div>
 
                 <form onSubmit={handleSubmit} className="p-6 space-y-4">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-1">Color Name</label>
-                        <input
-                            type="text"
-                            name="color_name"
-                            value={formData.color_name}
-                            onChange={handleChange}
-                            className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
-                            placeholder="e.g. Galaxy Black"
-                            required
-                        />
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Color Name</label>
+                            <input
+                                type="text"
+                                name="color_name"
+                                value={formData.color_name}
+                                onChange={handleChange}
+                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                placeholder="e.g. Galaxy Black"
+                                required
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Brand</label>
+                            <input
+                                type="text"
+                                name="brand"
+                                value={formData.brand}
+                                onChange={handleChange}
+                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                placeholder="e.g. Generic, Hatchbox"
+                                required
+                            />
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
                         <div>
-                            <label className="block text-sm font-medium text-gray-400 mb-1">Color Hex</label>
+                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Color Hex</label>
                             <div className="flex gap-2">
                                 <input
                                     type="color"
                                     name="color_hex"
                                     value={formData.color_hex}
                                     onChange={handleChange}
-                                    className="h-10 w-12 bg-transparent border-0 p-0 cursor-pointer"
+                                    className="h-10 w-12 bg-transparent border-0 p-0 cursor-pointer rounded-lg"
                                 />
                                 <input
                                     type="text"
                                     name="color_hex"
                                     value={formData.color_hex}
                                     onChange={handleChange}
-                                    className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white font-mono"
+                                    className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-900 font-mono focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all"
                                 />
                             </div>
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-gray-400 mb-1">Material</label>
+                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Material</label>
                             <select
                                 name="material"
                                 value={formData.material}
                                 onChange={handleChange}
-                                className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-blue-500"
+                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
                             >
                                 <option value="PLA">PLA</option>
                                 <option value="PLA+">PLA+</option>
@@ -105,13 +119,13 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-gray-400 mb-1">Initial Weight (g)</label>
+                        <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Initial Weight (g)</label>
                         <input
                             type="number"
                             name="initial_weight_grams"
                             value={formData.initial_weight_grams}
                             onChange={handleChange}
-                            className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white"
+                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
                             required
                         />
                     </div>
@@ -119,7 +133,7 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full mt-6 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 disabled:cursor-not-allowed text-white font-medium py-2 rounded-lg transition-colors flex justify-center items-center"
+                        className="w-full mt-6 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 rounded-xl transition-all shadow-md hover:shadow-lg active:scale-[0.98] flex justify-center items-center cursor-pointer"
                     >
                         {loading ? (
                             <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />

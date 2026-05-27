@@ -44,6 +44,18 @@ class Spool(models.Model):
 
     brand = models.CharField(max_length=50, default="Generic")
 
+    initial_weight_grams = models.IntegerField(default=1000, help_text="Initial weight in grams")
+
+    @property
+    def remaining_weight_grams(self):
+        # Sum up material used in all print jobs for this spool
+        used = sum(job.material_used_g for job in self.print_jobs.all() if job.material_used_g)
+        return max(0, self.initial_weight_grams - used)
+
+    @property
+    def used_weight_grams(self):
+        return sum(job.material_used_g for job in self.print_jobs.all() if job.material_used_g)
+
     def __str__(self):
         return f"{self.color_name} {self.material}"
 
@@ -104,7 +116,7 @@ class PrintJob(models.Model):
     filename = models.CharField(max_length=255, help_text="Original GCode filename")
 
     spool = models.ForeignKey(
-        Spool, on_delete=models.CASCADE, related_name="print_jobs"
+        Spool, on_delete=models.SET_NULL, null=True, blank=True, related_name="print_jobs"
     )
 
     outcome = models.CharField(
@@ -129,6 +141,10 @@ class PrintJob(models.Model):
 
     print_time_seconds = models.IntegerField(
         default=0, help_text="Duration of print in seconds"
+    )
+
+    material_used_g = models.IntegerField(
+        default=0, help_text="Material used in grams"
     )
 
     started_at = models.DateTimeField(auto_now_add=True)

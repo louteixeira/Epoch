@@ -1,9 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/endpoints';
 import type { PrintJob } from '../api/endpoints';
-import { Clock, CheckCircle, Plus } from 'lucide-react';
+import { Clock, CheckCircle, Plus, Trash2 } from 'lucide-react';
+import AddCreationModal from '../components/AddCreationModal';
+import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
 
-const CreationCard = ({ title, duration, time }: { title: string, duration: string, time: string }) => (
+interface CreationCardProps {
+    id: number;
+    title: string;
+    duration: string;
+    time: string;
+    onDelete: (id: number) => void;
+}
+
+const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, onDelete }) => (
     <div className="group relative overflow-hidden rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
         <div className="aspect-[4/3] relative overflow-hidden bg-gray-50">
             {/* Placeholder for actual image */}
@@ -13,6 +23,18 @@ const CreationCard = ({ title, duration, time }: { title: string, duration: stri
             <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-full text-xs font-bold text-gray-900 shadow-sm border border-gray-100">
                 {time}
             </div>
+            
+            {/* Delete button appears on hover */}
+            <button
+                onClick={(e) => {
+                    e.stopPropagation();
+                    onDelete(id);
+                }}
+                className="absolute top-3 left-3 p-1.5 rounded-full bg-white/90 backdrop-blur-sm border border-gray-100 text-gray-400 hover:text-red-600 hover:bg-red-50 hover:scale-110 opacity-0 group-hover:opacity-100 transition-all duration-200 shadow-sm cursor-pointer"
+                title="Delete Creation"
+            >
+                <Trash2 size={14} />
+            </button>
         </div>
         <div className="p-5">
             <h3 className="font-bold text-gray-900 group-hover:text-emerald-600 transition-colors truncate">{title}</h3>
@@ -28,23 +50,49 @@ const CreationCard = ({ title, duration, time }: { title: string, duration: stri
 const Creations: React.FC = () => {
     const [creations, setCreations] = useState<PrintJob[]>([]);
     const [loading, setLoading] = useState(true);
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    
+    const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+
+    const fetchCreations = async () => {
+        try {
+            const jobs = await api.getPrintJobs();
+            // Filter for successful jobs to show in the gallery
+            const successfulJobs = jobs.filter((job: PrintJob) => job.status === 'success');
+            setCreations(successfulJobs);
+        } catch (error) {
+            console.error("Failed to load creations", error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
-        const fetchCreations = async () => {
-            try {
-                const jobs = await api.getPrintJobs();
-                // Filter for successful jobs to show in the gallery
-                const successfulJobs = jobs.filter((job: PrintJob) => job.status === 'success');
-                setCreations(successfulJobs);
-            } catch (error) {
-                console.error("Failed to load creations", error);
-            } finally {
-                setLoading(false);
-            }
-        };
-
         fetchCreations();
     }, []);
+
+    const handleDeleteClick = (id: number) => {
+        setDeleteTargetId(id);
+        setIsDeleteModalOpen(true);
+    };
+
+    const handleDeleteConfirm = async () => {
+        if (deleteTargetId === null) return;
+        setDeleting(true);
+        try {
+            await api.deletePrintJob(deleteTargetId);
+            await fetchCreations();
+            setIsDeleteModalOpen(false);
+        } catch (error) {
+            console.error("Failed to delete creation", error);
+            alert("Failed to delete creation. Check console.");
+        } finally {
+            setDeleting(false);
+            setDeleteTargetId(null);
+        }
+    };
 
     if (loading) return <div className="p-12 text-center text-gray-400">Loading gallery...</div>;
 
@@ -61,9 +109,11 @@ const Creations: React.FC = () => {
                 {creations.length > 0 ? creations.map(job => (
                     <CreationCard
                         key={job.id}
+                        id={job.id}
                         title={job.print_name || 'Untitled Print'}
                         duration={`${Math.round((job.duration_seconds || 0) / 60)}m`}
                         time={new Date(job.started_at).toLocaleDateString()}
+                        onDelete={handleDeleteClick}
                     />
                 )) : (
                     <div className="col-span-full py-16 text-center bg-gray-50 rounded-3xl border border-dashed border-gray-200">
@@ -75,15 +125,34 @@ const Creations: React.FC = () => {
                 )}
 
                 {/* Add New Ghost Card */}
-                <button className="group flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-200 hover:border-blue-400 hover:bg-blue-50/30 transition-all h-full min-h-[160px]">
+                <button
+                    onClick={() => setIsModalOpen(true)}
+                    className="group flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-200 hover:border-blue-400 hover:bg-blue-50/30 transition-all h-full min-h-[160px] cursor-pointer"
+                >
                     <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mb-3 group-hover:bg-blue-100 transition-all">
                         <Plus className="text-gray-400 group-hover:text-blue-600" size={20} />
                     </div>
                     <span className="text-sm font-bold text-gray-400 group-hover:text-blue-600">New Creation</span>
                 </button>
             </div>
+
+            <AddCreationModal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                onCreationAdded={fetchCreations}
+            />
+
+            <DeleteConfirmationModal
+                isOpen={isDeleteModalOpen}
+                onClose={() => setIsDeleteModalOpen(false)}
+                onConfirm={handleDeleteConfirm}
+                title="Delete Creation"
+                message="Are you sure you want to delete this creation from your gallery? This action cannot be undone."
+                loading={deleting}
+            />
         </div>
     );
 };
 
 export default Creations;
+
