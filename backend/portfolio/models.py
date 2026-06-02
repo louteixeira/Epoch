@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 
 class Printer(models.Model):
@@ -13,6 +14,19 @@ class Printer(models.Model):
     model = models.CharField(max_length=100, help_text="Model (e.g. Ender 3 V2)")
 
     photo = models.ImageField(upload_to="printer_photos", blank=True, null=True)
+
+    moonraker_host = models.CharField(max_length=255, default="", blank=True, help_text="IP or hostname of Moonraker server")
+
+    moonraker_port = models.IntegerField(default=7125, help_text="Port of Moonraker server")
+
+    mounted_spool = models.ForeignKey(
+        "Spool",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mounted_printers",
+        help_text="Filament spool currently loaded in the printer"
+    )
 
     def __str__(self):
         return f"{self.name} ({self.brand} {self.model})"
@@ -115,6 +129,10 @@ class PrintJob(models.Model):
 
     filename = models.CharField(max_length=255, help_text="Original GCode filename")
 
+    moonraker_job_id = models.CharField(
+        max_length=100, blank=True, null=True, unique=True, help_text="Unique job ID from Moonraker history"
+    )
+
     spool = models.ForeignKey(
         Spool, on_delete=models.SET_NULL, null=True, blank=True, related_name="print_jobs"
     )
@@ -147,7 +165,7 @@ class PrintJob(models.Model):
         default=0, help_text="Material used in grams"
     )
 
-    started_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(default=timezone.now)
 
     ended_at = models.DateTimeField(null=True, blank=True)
 

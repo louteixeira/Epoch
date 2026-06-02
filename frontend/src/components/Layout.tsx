@@ -69,7 +69,16 @@ const Layout: React.FC<LayoutProps> = ({ children, activeTab, onTabChange }) => 
                 </nav>
 
                 <div className="p-4 border-t border-gray-100">
-                    <button className="w-full flex items-center justify-center p-3 rounded-lg text-gray-400 hover:text-slate-900 hover:bg-gray-50 transition-colors">
+                    <button
+                        onClick={() => onTabChange('settings')}
+                        className={`w-full flex items-center justify-center p-3 rounded-lg transition-colors cursor-pointer
+                            ${activeTab === 'settings'
+                                ? 'bg-slate-900 text-white shadow-md'
+                                : 'text-gray-400 hover:text-slate-900 hover:bg-gray-50'
+                            }
+                        `}
+                        title="Settings & Printers"
+                    >
                         <Settings size={20} />
                     </button>
                 </div>

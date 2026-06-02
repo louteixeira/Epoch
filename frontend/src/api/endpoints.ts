@@ -3,11 +3,12 @@ import client from './client';
 export interface Printer {
     id: number;
     name: string;
-    make: string;
+    brand: string;
     model: string;
     photo: string | null;
-    is_active: boolean;
-    created_at: string;
+    moonraker_host: string;
+    moonraker_port: number;
+    mounted_spool: number | null;
 }
 
 export interface Spool {
@@ -26,7 +27,10 @@ export interface Spool {
 export interface PrintJob {
     id: number;
     print_name: string;
+    filename: string;
+    moonraker_job_id: string | null;
     printer: number;
+    spool: number | null;
     started_at: string;
     ended_at: string | null;
     status: 'success' | 'failed' | 'cancelled' | 'printing';
@@ -41,6 +45,21 @@ export const api = {
     },
     createPrinter: async (printerData: any) => {
         const response = await client.post<Printer>('/printers/', printerData);
+        return response.data;
+    },
+    updatePrinter: async (id: number, printerData: any) => {
+        const response = await client.put<Printer>(`/printers/${id}/`, printerData);
+        return response.data;
+    },
+    deletePrinter: async (id: number) => {
+        await client.delete(`/printers/${id}/`);
+    },
+    testPrinterConnection: async (id: number) => {
+        const response = await client.post<{ status: string; message: string }>(`/printers/${id}/test_connection/`);
+        return response.data;
+    },
+    syncPrinterHistory: async (id: number) => {
+        const response = await client.post<{ status: string; imported_count: number; message: string }>(`/printers/${id}/sync_history/`);
         return response.data;
     },
     getSpools: async () => {

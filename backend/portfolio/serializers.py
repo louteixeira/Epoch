@@ -60,6 +60,7 @@ class PrintJobSerializer(serializers.ModelSerializer):
             "id",
             "title",
             "filename",
+            "moonraker_job_id",
             "spool",
             "outcome",
             "rating",
@@ -96,7 +97,6 @@ class PrintJobSerializer(serializers.ModelSerializer):
                 "success": "SUCCESS",
                 "failed": "FAILURE",
                 "cancelled": "ABORTED",
-                "printing": "SUCCESS"
             }
             data["outcome"] = status_map.get(data["status"], "SUCCESS")
         return super().to_internal_value(data)

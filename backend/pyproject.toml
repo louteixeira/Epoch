@@ -10,6 +10,7 @@ dependencies = [
     "djangorestframework>=3.16.1",
     "pillow>=12.1.0",
     "python-dotenv>=1.2.1",
+    "requests>=2.34.2",
 ]
 
 [dependency-groups]

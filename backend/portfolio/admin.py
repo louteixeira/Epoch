@@ -11,9 +11,9 @@ class SpoolAdmin(admin.ModelAdmin):
 
 @admin.register(Printer)
 class PrinterAdmin(admin.ModelAdmin):
-    list_display = ("name", "brand", "model")
+    list_display = ("name", "brand", "model", "moonraker_host", "mounted_spool")
     list_filter = ("brand",)
-    search_fields = ("name", "model")
+    search_fields = ("name", "model", "moonraker_host")
 
 
 @admin.register(PrintCategory)
@@ -30,9 +30,9 @@ class PrintAdmin(admin.ModelAdmin):
 
 @admin.register(PrintJob)
 class PrintJobAdmin(admin.ModelAdmin):
-    list_display = ("title", "filename", "outcome", "printer", "started_at")
+    list_display = ("title", "filename", "outcome", "printer", "started_at", "moonraker_job_id")
     list_filter = ("outcome", "printer", "started_at")
-    search_fields = ("title", "filename")
+    search_fields = ("title", "filename", "moonraker_job_id")
 
 
 @admin.register(PrintJobArtifact)
