@@ -36,6 +36,10 @@ export interface PrintJob {
     status: 'success' | 'failed' | 'cancelled' | 'printing';
     duration_seconds: number | null;
     material_used_g: number | null;
+    printer_name?: string;
+    spool_name?: string;
+    spool_material?: string;
+    spool_color_hex?: string;
 }
 
 export const api = {

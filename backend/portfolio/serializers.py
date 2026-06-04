@@ -53,6 +53,10 @@ class PrintJobSerializer(serializers.ModelSerializer):
     print_name = serializers.CharField(source="title", required=False)
     status = serializers.SerializerMethodField()
     duration_seconds = serializers.IntegerField(source="print_time_seconds", required=False)
+    printer_name = serializers.CharField(source="printer.name", read_only=True)
+    spool_name = serializers.CharField(source="spool.color_name", read_only=True)
+    spool_material = serializers.CharField(source="spool.material", read_only=True)
+    spool_color_hex = serializers.CharField(source="spool.color_hex", read_only=True)
 
     class Meta:
         model = PrintJob
@@ -73,6 +77,10 @@ class PrintJobSerializer(serializers.ModelSerializer):
             "print_name",
             "status",
             "duration_seconds",
+            "printer_name",
+            "spool_name",
+            "spool_material",
+            "spool_color_hex",
         ]
 
     def get_status(self, obj):

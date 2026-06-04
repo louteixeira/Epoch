@@ -4,6 +4,7 @@ import type { PrintJob } from '../api/endpoints';
 import Timeline from '../components/Timeline';
 import EvolutionCharts from '../components/EvolutionCharts';
 import { Zap, ArrowUpRight, ArrowDownRight, Minus } from 'lucide-react';
+import CreationDetailsModal from '../components/CreationDetailsModal';
 
 const MetricCard = ({ title, value, change, trend }: any) => {
     let trendColor = 'text-gray-500';
@@ -36,6 +37,13 @@ const MetricCard = ({ title, value, change, trend }: any) => {
 
 const Portfolio: React.FC = () => {
     const [jobs, setJobs] = useState<PrintJob[]>([]);
+    const [selectedJob, setSelectedJob] = useState<PrintJob | null>(null);
+    const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+
+    const handleCardClick = (job: PrintJob) => {
+        setSelectedJob(job);
+        setIsDetailsModalOpen(true);
+    };
 
     const [stats, setStats] = useState({
         totalTime: 0,
@@ -95,7 +103,7 @@ const Portfolio: React.FC = () => {
                 {/* TIMELINE (Main Column) */}
                 <div className="xl:col-span-8 space-y-8">
                     <h2 className="text-xl font-bold text-gray-900">Print Diary</h2>
-                    <Timeline jobs={jobs} />
+                    <Timeline jobs={jobs} onJobClick={handleCardClick} />
                 </div>
 
                 {/* SIDEBAR (Stats & Evolution) */}
@@ -126,6 +134,12 @@ const Portfolio: React.FC = () => {
                     <EvolutionCharts jobs={jobs} />
                 </div>
             </div>
+
+            <CreationDetailsModal
+                isOpen={isDetailsModalOpen}
+                onClose={() => setIsDetailsModalOpen(false)}
+                job={selectedJob}
+            />
         </div>
     );
 };

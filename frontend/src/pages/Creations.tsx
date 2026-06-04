@@ -4,6 +4,7 @@ import type { PrintJob } from '../api/endpoints';
 import { Clock, CheckCircle, Plus, Trash2 } from 'lucide-react';
 import AddCreationModal from '../components/AddCreationModal';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
+import CreationDetailsModal from '../components/CreationDetailsModal';
 
 interface CreationCardProps {
     id: number;
@@ -11,10 +12,11 @@ interface CreationCardProps {
     duration: string;
     time: string;
     onDelete: (id: number) => void;
+    onClick: () => void;
 }
 
-const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, onDelete }) => (
-    <div className="group relative overflow-hidden rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, onDelete, onClick }) => (
+    <div onClick={onClick} className="group relative overflow-hidden rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer">
         <div className="aspect-[4/3] relative overflow-hidden bg-gray-50">
             {/* Placeholder for actual image */}
             <div className={`absolute inset-0 bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-gray-400 font-medium group-hover:scale-105 transition-transform duration-500`}>
@@ -23,7 +25,7 @@ const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, 
             <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-full text-xs font-bold text-gray-900 shadow-sm border border-gray-100">
                 {time}
             </div>
-            
+
             {/* Delete button appears on hover */}
             <button
                 onClick={(e) => {
@@ -51,10 +53,18 @@ const Creations: React.FC = () => {
     const [creations, setCreations] = useState<PrintJob[]>([]);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
-    
+
     const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
+
+    const [selectedJob, setSelectedJob] = useState<PrintJob | null>(null);
+    const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+
+    const handleCardClick = (job: PrintJob) => {
+        setSelectedJob(job);
+        setIsDetailsModalOpen(true);
+    };
 
     const fetchCreations = async () => {
         try {
@@ -114,6 +124,7 @@ const Creations: React.FC = () => {
                         duration={`${Math.round((job.duration_seconds || 0) / 60)}m`}
                         time={new Date(job.started_at).toLocaleDateString()}
                         onDelete={handleDeleteClick}
+                        onClick={() => handleCardClick(job)}
                     />
                 )) : (
                     <div className="col-span-full py-16 text-center bg-gray-50 rounded-3xl border border-dashed border-gray-200">
@@ -149,6 +160,12 @@ const Creations: React.FC = () => {
                 title="Delete Creation"
                 message="Are you sure you want to delete this creation from your gallery? This action cannot be undone."
                 loading={deleting}
+            />
+
+            <CreationDetailsModal
+                isOpen={isDetailsModalOpen}
+                onClose={() => setIsDetailsModalOpen(false)}
+                job={selectedJob}
             />
         </div>
     );

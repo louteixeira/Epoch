@@ -4,9 +4,10 @@ import type { PrintJob } from '../api/endpoints';
 
 interface TimelineProps {
     jobs: PrintJob[];
+    onJobClick?: (job: PrintJob) => void;
 }
 
-const TimelineItem = ({ job, isLast, isFirst }: { job: PrintJob; isLast: boolean; isFirst: boolean }) => {
+const TimelineItem = ({ job, isLast, isFirst, onJobClick }: { job: PrintJob; isLast: boolean; isFirst: boolean; onJobClick?: (job: PrintJob) => void }) => {
     const [isHovered, setIsHovered] = useState(false);
     const StatusIcon = job.status === 'success' ? CheckCircle : XCircle;
     const statusColor = job.status === 'success' ? 'text-emerald-500' : 'text-rose-500';
@@ -54,8 +55,10 @@ const TimelineItem = ({ job, isLast, isFirst }: { job: PrintJob; isLast: boolean
                 flex-grow pb-8 transition-all duration-300 transform
                 ${isHovered ? '-translate-x-1' : ''}
             `}>
-                <div className={`
-                    bg-white rounded-2xl border transition-all duration-300 overflow-hidden
+                <div 
+                    onClick={() => onJobClick?.(job)}
+                    className={`
+                    bg-white rounded-2xl border transition-all duration-300 overflow-hidden cursor-pointer
                     ${isHovered ? 'shadow-md border-emerald-200' : 'shadow-sm border-gray-100'}
                 `}>
                     <div className="flex flex-col sm:flex-row">
@@ -116,7 +119,7 @@ const TimelineItem = ({ job, isLast, isFirst }: { job: PrintJob; isLast: boolean
     );
 };
 
-const Timeline: React.FC<TimelineProps> = ({ jobs }) => {
+const Timeline: React.FC<TimelineProps> = ({ jobs, onJobClick }) => {
     // Sort jobs descending
     const sortedJobs = [...jobs].sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
 
@@ -151,6 +154,7 @@ const Timeline: React.FC<TimelineProps> = ({ jobs }) => {
                                 job={job}
                                 isFirst={idx === 0 && Object.keys(grouped).indexOf(date) === 0}
                                 isLast={idx === dayJobs.length - 1 && Object.keys(grouped).indexOf(date) === Object.keys(grouped).length - 1}
+                                onJobClick={onJobClick}
                             />
                         ))}
                     </div>
