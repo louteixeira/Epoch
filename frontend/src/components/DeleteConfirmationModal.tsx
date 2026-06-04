@@ -1,5 +1,13 @@
 import React from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+} from "@/components/ui/alert-dialog"
 
 interface DeleteConfirmationModalProps {
     isOpen: boolean;
@@ -20,13 +28,11 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
     warningMessage,
     loading = false,
 }) => {
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-xs">
-            <div className="bg-white rounded-2xl w-full max-w-md border border-gray-100 shadow-2xl overflow-hidden text-gray-800 animate-in fade-in zoom-in duration-200">
-                <div className="p-5 border-b border-gray-100 flex justify-between items-center">
-                    <h2 className="text-xl font-bold text-gray-900">{title}</h2>
+        <AlertDialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
+            <AlertDialogContent className="bg-white rounded-2xl w-full max-w-md sm:max-w-md border border-gray-100 shadow-2xl overflow-hidden p-0 gap-0">
+                <AlertDialogHeader className="p-5 border-b border-gray-100 flex flex-row justify-between items-center space-y-0">
+                    <AlertDialogTitle className="text-xl font-bold text-gray-900 m-0">{title}</AlertDialogTitle>
                     <button 
                         onClick={onClose} 
                         className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer" 
@@ -34,10 +40,12 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
                     >
                         <X size={20} />
                     </button>
-                </div>
+                </AlertDialogHeader>
 
                 <div className="p-6 space-y-4">
-                    <p className="text-gray-600 text-sm leading-relaxed">{message}</p>
+                    <AlertDialogDescription className="text-gray-600 text-sm leading-relaxed m-0">
+                        {message}
+                    </AlertDialogDescription>
                     
                     {warningMessage && (
                         <div className="flex items-start gap-3 p-3.5 bg-amber-50 rounded-xl border border-amber-100 text-amber-800 text-xs leading-normal font-medium">
@@ -46,12 +54,12 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
                         </div>
                     )}
 
-                    <div className="flex gap-3 mt-6">
+                    <AlertDialogFooter className="flex flex-row gap-3 mt-6 sm:space-x-0">
                         <button
                             type="button"
                             onClick={onClose}
                             disabled={loading}
-                            className="flex-1 bg-gray-100 hover:bg-gray-200 disabled:opacity-50 text-gray-700 font-bold py-2.5 rounded-xl transition-all active:scale-[0.98] cursor-pointer text-sm"
+                            className="flex-1 bg-gray-100 hover:bg-gray-200 disabled:opacity-50 text-gray-700 font-bold py-2.5 rounded-xl transition-all active:scale-[0.98] cursor-pointer text-sm m-0"
                         >
                             Cancel
                         </button>
@@ -59,7 +67,7 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
                             type="button"
                             onClick={onConfirm}
                             disabled={loading}
-                            className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition-all shadow-md hover:shadow-lg active:scale-[0.98] flex justify-center items-center cursor-pointer text-sm"
+                            className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition-all shadow-md hover:shadow-lg active:scale-[0.98] flex justify-center items-center cursor-pointer text-sm m-0"
                         >
                             {loading ? (
                                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -67,10 +75,10 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
                                 'Delete'
                             )}
                         </button>
-                    </div>
+                    </AlertDialogFooter>
                 </div>
-            </div>
-        </div>
+            </AlertDialogContent>
+        </AlertDialog>
     );
 };
 

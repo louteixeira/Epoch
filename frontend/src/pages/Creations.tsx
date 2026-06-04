@@ -5,6 +5,7 @@ import { Clock, CheckCircle, Plus, Trash2 } from 'lucide-react';
 import AddCreationModal from '../components/AddCreationModal';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
 import CreationDetailsModal from '../components/CreationDetailsModal';
+import { Card } from "@/components/ui/card";
 
 interface CreationCardProps {
     id: number;
@@ -16,7 +17,7 @@ interface CreationCardProps {
 }
 
 const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, onDelete, onClick }) => (
-    <div onClick={onClick} className="group relative overflow-hidden rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer">
+    <Card onClick={onClick} className="group relative overflow-hidden rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer">
         <div className="aspect-[4/3] relative overflow-hidden bg-gray-50">
             {/* Placeholder for actual image */}
             <div className={`absolute inset-0 bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-gray-400 font-medium group-hover:scale-105 transition-transform duration-500`}>
@@ -46,7 +47,7 @@ const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, 
                 <span className="flex items-center"><Clock size={14} className="mr-1" /> {duration}</span>
             </div>
         </div>
-    </div>
+    </Card>
 );
 
 const Creations: React.FC = () => {

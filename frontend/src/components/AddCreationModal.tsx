@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { Printer, Spool } from '../api/endpoints';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface AddCreationModalProps {
     isOpen: boolean;
@@ -145,14 +146,14 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
     };
 
     return (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-xs">
-            <div className="bg-white rounded-2xl w-full max-w-lg border border-gray-100 shadow-2xl overflow-hidden text-gray-800">
-                <div className="p-5 border-b border-gray-100 flex justify-between items-center">
-                    <h2 className="text-xl font-bold text-gray-900">Log New Creation</h2>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer">
+        <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
+            <DialogContent className="bg-white rounded-2xl w-full max-w-lg sm:max-w-lg border border-gray-100 shadow-2xl overflow-hidden text-gray-800 p-0 gap-0 [&>button]:hidden">
+                <DialogHeader className="p-5 border-b border-gray-100 flex flex-row justify-between items-center space-y-0">
+                    <DialogTitle className="text-xl font-bold text-gray-900 m-0">Log New Creation</DialogTitle>
+                    <button onClick={onClose} type="button" className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer">
                         <X size={20} />
                     </button>
-                </div>
+                </DialogHeader>
 
                 {fetchingData ? (
                     <div className="p-12 text-center text-gray-400">Loading printers and spools...</div>
@@ -307,8 +308,8 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                         </button>
                     </form>
                 )}
-            </div>
-        </div>
+            </DialogContent>
+        </Dialog>
     );
 };
 

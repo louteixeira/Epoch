@@ -5,6 +5,7 @@ import Timeline from '../components/Timeline';
 import EvolutionCharts from '../components/EvolutionCharts';
 import { Zap, ArrowUpRight, ArrowDownRight, Minus } from 'lucide-react';
 import CreationDetailsModal from '../components/CreationDetailsModal';
+import { Card } from "@/components/ui/card";
 
 const MetricCard = ({ title, value, change, trend }: any) => {
     let trendColor = 'text-gray-500';
@@ -19,7 +20,7 @@ const MetricCard = ({ title, value, change, trend }: any) => {
     }
 
     return (
-        <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+        <Card className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
             <div className="flex justify-between items-start mb-4">
                 <div className="p-2 bg-green-50 rounded-lg">
                     <Zap size={20} className="text-emerald-600" />
@@ -31,7 +32,7 @@ const MetricCard = ({ title, value, change, trend }: any) => {
             </div>
             <h3 className="text-gray-500 text-sm font-medium">{title}</h3>
             <p className="text-3xl font-bold text-gray-900 mt-1 tracking-tight">{value}</p>
-        </div>
+        </Card>
     );
 };
 
