@@ -35,7 +35,12 @@ const SpoolCard = ({ spool, onDelete }: { spool: Spool, onDelete: (id: number) =
             </div>
 
             <h4 className="font-bold text-gray-900 group-hover:text-blue-600 transition-colors mb-0.5">{spool.color_name}</h4>
-            <p className="text-xs text-gray-400 mb-4">{spool.brand}</p>
+            <div className="flex justify-between items-baseline mb-4">
+                <p className="text-xs text-gray-400">{spool.brand}</p>
+                <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
+                    {spool.price ? `€${parseFloat(spool.price).toFixed(2)}` : '€--'}
+                </span>
+            </div>
 
             <div className="space-y-2">
                 <div className="flex justify-between text-xs font-medium">

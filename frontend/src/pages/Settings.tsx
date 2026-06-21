@@ -22,6 +22,8 @@ const SettingsPage: React.FC = () => {
         moonraker_host: '',
         moonraker_port: 7125,
         mounted_spool: '',
+        power_rating_watts: 150,
+        electricity_cost_per_kwh: 0.25,
     });
 
     // Editing State (mapped by printer ID)
@@ -53,6 +55,8 @@ const SettingsPage: React.FC = () => {
                     moonraker_host: p.moonraker_host || '',
                     moonraker_port: p.moonraker_port || 7125,
                     mounted_spool: p.mounted_spool || null,
+                    power_rating_watts: p.power_rating_watts || 150,
+                    electricity_cost_per_kwh: p.electricity_cost_per_kwh || 0.25,
                 };
             });
             setEditingConfigs(configs);
@@ -78,6 +82,8 @@ const SettingsPage: React.FC = () => {
                 moonraker_host: newPrinter.moonraker_host,
                 moonraker_port: Number(newPrinter.moonraker_port),
                 mounted_spool: newPrinter.mounted_spool ? Number(newPrinter.mounted_spool) : null,
+                power_rating_watts: Number(newPrinter.power_rating_watts),
+                electricity_cost_per_kwh: Number(newPrinter.electricity_cost_per_kwh),
             };
 
             await api.createPrinter(payload);
@@ -89,6 +95,8 @@ const SettingsPage: React.FC = () => {
                 moonraker_host: '',
                 moonraker_port: 7125,
                 mounted_spool: '',
+                power_rating_watts: 150,
+                electricity_cost_per_kwh: 0.25,
             });
             await loadData();
         } catch (err) {
@@ -108,6 +116,8 @@ const SettingsPage: React.FC = () => {
                 moonraker_host: config.moonraker_host || '',
                 moonraker_port: Number(config.moonraker_port || 7125),
                 mounted_spool: config.mounted_spool ? Number(config.mounted_spool) : null,
+                power_rating_watts: Number(config.power_rating_watts || 150),
+                electricity_cost_per_kwh: Number(config.electricity_cost_per_kwh || 0.25),
             };
 
             await api.updatePrinter(id, payload);
@@ -268,7 +278,7 @@ const SettingsPage: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                             <div>
                                 <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Moonraker IP/Host</label>
                                 <input
@@ -286,6 +296,32 @@ const SettingsPage: React.FC = () => {
                                     value={newPrinter.moonraker_port}
                                     onChange={e => setNewPrinter(prev => ({ ...prev, moonraker_port: Number(e.target.value) }))}
                                     placeholder="7125"
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                            <div>
+                                <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Average Power (Watts)</label>
+                                <input
+                                    type="number"
+                                    required
+                                    value={newPrinter.power_rating_watts}
+                                    onChange={e => setNewPrinter(prev => ({ ...prev, power_rating_watts: Number(e.target.value) }))}
+                                    placeholder="e.g. 150"
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Electricity Rate (€/kWh)</label>
+                                <input
+                                    type="number"
+                                    step="0.0001"
+                                    required
+                                    value={newPrinter.electricity_cost_per_kwh}
+                                    onChange={e => setNewPrinter(prev => ({ ...prev, electricity_cost_per_kwh: Number(e.target.value) }))}
+                                    placeholder="e.g. 0.25"
                                     className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all"
                                 />
                             </div>
@@ -419,7 +455,7 @@ const SettingsPage: React.FC = () => {
                                     </div>
 
                                     <div className="grid grid-cols-2 gap-3">
-                                        <div>
+                                        <div className="col-span-2">
                                             <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Mount Spool</label>
                                             <select
                                                 value={config.mounted_spool || ''}
@@ -431,6 +467,28 @@ const SettingsPage: React.FC = () => {
                                                     <option key={s.id} value={s.id}>{s.color_name} ({s.material})</option>
                                                 ))}
                                             </select>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Avg Power (Watts)</label>
+                                            <input
+                                                type="number"
+                                                value={config.power_rating_watts ?? 150}
+                                                onChange={e => handleConfigChange(printer.id, 'power_rating_watts', Number(e.target.value))}
+                                                className="w-full bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all font-mono"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Elec Rate (€/kWh)</label>
+                                            <input
+                                                type="number"
+                                                step="0.0001"
+                                                value={config.electricity_cost_per_kwh ?? 0.25}
+                                                onChange={e => handleConfigChange(printer.id, 'electricity_cost_per_kwh', Number(e.target.value))}
+                                                className="w-full bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all font-mono"
+                                            />
                                         </div>
                                     </div>
 

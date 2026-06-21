@@ -9,6 +9,8 @@ export interface Printer {
     moonraker_host: string;
     moonraker_port: number;
     mounted_spool: number | null;
+    power_rating_watts: number;
+    electricity_cost_per_kwh: number;
 }
 
 export interface Spool {
@@ -20,7 +22,6 @@ export interface Spool {
     weight_initial_g: number;
     weight_remaining_g: number;
     price: string | null;
-    purchased_at: string | null;
     is_active: boolean;
 }
 
@@ -40,6 +41,11 @@ export interface PrintJob {
     spool_name?: string;
     spool_material?: string;
     spool_color_hex?: string;
+    cost?: {
+        filament_cost: number;
+        electricity_cost: number;
+        total_cost: number;
+    };
 }
 
 export const api = {

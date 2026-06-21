@@ -19,6 +19,14 @@ class Printer(models.Model):
 
     moonraker_port = models.IntegerField(default=7125, help_text="Port of Moonraker server")
 
+    power_rating_watts = models.IntegerField(
+        default=150, help_text="Average power consumption in Watts"
+    )
+
+    electricity_cost_per_kwh = models.DecimalField(
+        max_digits=6, decimal_places=4, default=0.25, help_text="Electricity cost per kWh in EUR"
+    )
+
     mounted_spool = models.ForeignKey(
         "Spool",
         on_delete=models.SET_NULL,
@@ -59,6 +67,10 @@ class Spool(models.Model):
     brand = models.CharField(max_length=50, default="Generic")
 
     initial_weight_grams = models.IntegerField(default=1000, help_text="Initial weight in grams")
+
+    price = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True, help_text="Price paid for the spool in EUR"
+    )
 
     @property
     def remaining_weight_grams(self):

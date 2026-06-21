@@ -4,14 +4,22 @@ from .models import Spool, Printer, Print, PrintCategory, PrintJob, PrintJobArti
 
 @admin.register(Spool)
 class SpoolAdmin(admin.ModelAdmin):
-    list_display = ("__str__", "material", "color_name")
+    list_display = ("__str__", "material", "color_name", "price")
     list_filter = ("material", "brand")
     search_fields = ("color_name", "brand")
 
 
 @admin.register(Printer)
 class PrinterAdmin(admin.ModelAdmin):
-    list_display = ("name", "brand", "model", "moonraker_host", "mounted_spool")
+    list_display = (
+        "name",
+        "brand",
+        "model",
+        "moonraker_host",
+        "mounted_spool",
+        "power_rating_watts",
+        "electricity_cost_per_kwh",
+    )
     list_filter = ("brand",)
     search_fields = ("name", "model", "moonraker_host")
 

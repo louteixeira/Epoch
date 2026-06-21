@@ -13,19 +13,11 @@ class SpoolSerializer(serializers.ModelSerializer):
     used_weight_grams = serializers.ReadOnlyField()
     weight_initial_g = serializers.ReadOnlyField(source="initial_weight_grams")
     weight_remaining_g = serializers.ReadOnlyField(source="remaining_weight_grams")
-    price = serializers.SerializerMethodField()
-    purchased_at = serializers.SerializerMethodField()
     is_active = serializers.SerializerMethodField()
 
     class Meta:
         model = Spool
         fields = "__all__"
-
-    def get_price(self, obj):
-        return None
-
-    def get_purchased_at(self, obj):
-        return None
 
     def get_is_active(self, obj):
         return True
@@ -57,6 +49,7 @@ class PrintJobSerializer(serializers.ModelSerializer):
     spool_name = serializers.CharField(source="spool.color_name", read_only=True)
     spool_material = serializers.CharField(source="spool.material", read_only=True)
     spool_color_hex = serializers.CharField(source="spool.color_hex", read_only=True)
+    cost = serializers.SerializerMethodField()
 
     class Meta:
         model = PrintJob
@@ -81,6 +74,7 @@ class PrintJobSerializer(serializers.ModelSerializer):
             "spool_name",
             "spool_material",
             "spool_color_hex",
+            "cost",
         ]
 
     def get_status(self, obj):
@@ -91,6 +85,36 @@ class PrintJobSerializer(serializers.ModelSerializer):
         elif obj.outcome == "ABORTED":
             return "cancelled"
         return "printing"
+
+    def get_cost(self, obj):
+        filament_cost = 0.0
+        electricity_cost = 0.0
+        
+        # 1. Calculate Filament Cost
+        if obj.spool and obj.spool.price and obj.material_used_g and obj.spool.initial_weight_grams:
+            try:
+                # filament_cost = (material_used_g / initial_weight_grams) * spool_price
+                filament_cost = (obj.material_used_g / obj.spool.initial_weight_grams) * float(obj.spool.price)
+            except Exception:
+                pass
+                
+        # 2. Calculate Electricity Cost
+        if obj.printer and obj.print_time_seconds:
+            try:
+                # electricity_cost = (duration_seconds / 3600.0) * (power_rating_watts / 1000.0) * electricity_cost_per_kwh
+                hours = obj.print_time_seconds / 3600.0
+                kw = obj.printer.power_rating_watts / 1000.0
+                electricity_cost = hours * kw * float(obj.printer.electricity_cost_per_kwh)
+            except Exception:
+                pass
+                
+        total_cost = filament_cost + electricity_cost
+        
+        return {
+            "filament_cost": round(filament_cost, 2),
+            "electricity_cost": round(electricity_cost, 2),
+            "total_cost": round(total_cost, 2)
+        }
 
     def to_internal_value(self, data):
         if "print_name" in data and not data.get("title"):

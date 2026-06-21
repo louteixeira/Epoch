@@ -12,11 +12,12 @@ interface CreationCardProps {
     title: string;
     duration: string;
     time: string;
+    cost?: number;
     onDelete: (id: number) => void;
     onClick: () => void;
 }
 
-const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, onDelete, onClick }) => (
+const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, cost, onDelete, onClick }) => (
     <Card onClick={onClick} className="group relative overflow-hidden rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer">
         <div className="aspect-[4/3] relative overflow-hidden bg-gray-50">
             {/* Placeholder for actual image */}
@@ -41,10 +42,15 @@ const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, 
         </div>
         <div className="p-5">
             <h3 className="font-bold text-gray-900 group-hover:text-emerald-600 transition-colors truncate">{title}</h3>
-            <div className="flex items-center mt-2 text-sm text-gray-500">
-                <span className="flex items-center text-emerald-600"><CheckCircle size={14} className="mr-1" /> Success</span>
-                <span className="mx-2">•</span>
-                <span className="flex items-center"><Clock size={14} className="mr-1" /> {duration}</span>
+            <div className="flex items-center justify-between mt-2 text-sm">
+                <div className="flex items-center text-gray-500">
+                    <span className="flex items-center text-emerald-600"><CheckCircle size={14} className="mr-1" /> Success</span>
+                    <span className="mx-2">•</span>
+                    <span className="flex items-center"><Clock size={14} className="mr-1" /> {duration}</span>
+                </div>
+                {cost !== undefined && cost >= 0 && (
+                    <span className="font-bold text-slate-900">€{cost.toFixed(2)}</span>
+                )}
             </div>
         </div>
     </Card>
@@ -124,6 +130,7 @@ const Creations: React.FC = () => {
                         title={job.print_name || 'Untitled Print'}
                         duration={`${Math.round((job.duration_seconds || 0) / 60)}m`}
                         time={new Date(job.started_at).toLocaleDateString()}
+                        cost={job.cost?.total_cost}
                         onDelete={handleDeleteClick}
                         onClick={() => handleCardClick(job)}
                     />

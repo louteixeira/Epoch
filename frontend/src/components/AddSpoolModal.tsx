@@ -16,6 +16,7 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
         material: 'PLA',
         initial_weight_grams: 1000,
         brand: 'Generic',
+        price: '',
     });
 
     if (!isOpen) return null;
@@ -29,9 +30,22 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
         e.preventDefault();
         setLoading(true);
         try {
-            await api.createSpool(formData);
+            const payload = {
+                ...formData,
+                price: formData.price ? parseFloat(formData.price) : null
+            };
+            await api.createSpool(payload);
             onSpoolAdded();
             onClose();
+            // Reset form
+            setFormData({
+                color_name: '',
+                color_hex: '#000000',
+                material: 'PLA',
+                initial_weight_grams: 1000,
+                brand: 'Generic',
+                price: '',
+            });
         } catch (error) {
             console.error("Failed to add spool", error);
             alert("Failed to add spool. Check console.");
@@ -118,16 +132,30 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                         </div>
                     </div>
 
-                    <div>
-                        <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Initial Weight (g)</label>
-                        <input
-                            type="number"
-                            name="initial_weight_grams"
-                            value={formData.initial_weight_grams}
-                            onChange={handleChange}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
-                            required
-                        />
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Initial Weight (g)</label>
+                            <input
+                                type="number"
+                                name="initial_weight_grams"
+                                value={formData.initial_weight_grams}
+                                onChange={handleChange}
+                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                required
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Price (€)</label>
+                            <input
+                                type="number"
+                                step="0.01"
+                                name="price"
+                                value={formData.price}
+                                onChange={handleChange}
+                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                placeholder="e.g. 19.90"
+                            />
+                        </div>
                     </div>
 
                     <button
