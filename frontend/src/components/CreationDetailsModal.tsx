@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { X, Clock, Scale, Calendar, CheckCircle, XCircle, AlertCircle, Printer as PrinterIcon, FileText, Coins } from 'lucide-react';
-import type { PrintJob } from '../api/endpoints';
+import { X, Clock, Scale, Calendar, CheckCircle, XCircle, AlertCircle, Printer as PrinterIcon, FileText, Coins, Sparkles } from 'lucide-react';
+import { api } from '../api/endpoints';
+import type { PrintJob, Spool } from '../api/endpoints';
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 interface CreationDetailsModalProps {
     isOpen: boolean;
     onClose: () => void;
     job: PrintJob | null;
+    onUpdate?: (updatedJob: PrintJob) => void;
 }
 
 const formatDuration = (seconds: number | null) => {
@@ -17,7 +19,54 @@ const formatDuration = (seconds: number | null) => {
     return `${hours}h ${minutes}m`;
 };
 
-const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onClose, job }) => {
+const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onClose, job, onUpdate }) => {
+    const [spools, setSpools] = useState<Spool[]>([]);
+    const [updating, setUpdating] = useState(false);
+
+    useEffect(() => {
+        if (isOpen) {
+            api.getSpools().then(setSpools).catch(console.error);
+        }
+    }, [isOpen]);
+
+    const handleSpoolChange = async (spoolId: number | null) => {
+        if (!job) return;
+        setUpdating(true);
+        try {
+            const updated = await api.updatePrintJob(job.id, { spool: spoolId });
+            if (onUpdate) {
+                onUpdate(updated);
+            }
+        } catch (err) {
+            console.error("Failed to update print job spool", err);
+            alert("Failed to update spool. Check console.");
+        } finally {
+            setUpdating(false);
+        }
+    };
+
+    const handleAutoDetectSpool = async () => {
+        if (!job) return;
+        setUpdating(true);
+        try {
+            const res = await api.detectSpoolFromGcode(job.id);
+            if (res.status === 'success') {
+                alert(res.message);
+                if (onUpdate) {
+                    onUpdate(res.job);
+                }
+            } else {
+                alert(res.message || "Failed to auto-detect spool.");
+            }
+        } catch (err: any) {
+            const errorMsg = err.response?.data?.message || err.message || "Auto-detection failed.";
+            console.error("Auto-detect spool failed", err);
+            alert(errorMsg);
+        } finally {
+            setUpdating(false);
+        }
+    };
+
     if (!job) return null;
 
     const title = job.print_name || 'Untitled Print';
@@ -129,11 +178,35 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                                         style={{ backgroundColor: spoolColorHex }}
                                     />
                                 </div>
-                                <div>
-                                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Filament</p>
-                                    <p className="text-sm font-semibold text-slate-700">
-                                        {spoolMaterial} <span className="text-slate-500 font-normal">({spoolName})</span>
-                                    </p>
+                                <div className="flex-1 min-w-0">
+                                    <div className="flex justify-between items-center mb-1">
+                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Filament</p>
+                                        <button
+                                            type="button"
+                                            disabled={updating || !job.printer}
+                                            onClick={handleAutoDetectSpool}
+                                            className="text-[10px] font-bold text-blue-600 hover:text-blue-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-colors"
+                                            title="Scan printer G-code for filament properties"
+                                        >
+                                            <Sparkles size={11} /> Auto-Detect
+                                        </button>
+                                    </div>
+                                    {updating ? (
+                                        <p className="text-sm font-semibold text-slate-500 animate-pulse">Updating...</p>
+                                    ) : (
+                                        <select
+                                            value={job.spool || ''}
+                                            onChange={(e) => handleSpoolChange(e.target.value ? Number(e.target.value) : null)}
+                                            className="text-sm font-semibold text-slate-700 bg-transparent border-0 border-b border-dashed border-slate-300 hover:border-slate-500 focus:border-blue-500 focus:ring-0 p-0 pr-6 outline-none cursor-pointer transition-all max-w-full truncate"
+                                        >
+                                            <option value="">-- Unassigned --</option>
+                                            {spools.map(s => (
+                                                <option key={s.id} value={s.id}>
+                                                    {s.color_name} {s.material} ({s.brand})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
                                 </div>
                             </div>
 

@@ -97,6 +97,14 @@ export const api = {
     },
     deletePrintJob: async (id: number) => {
         await client.delete(`/print-jobs/${id}/`);
+    },
+    updatePrintJob: async (id: number, jobData: Partial<PrintJob>) => {
+        const response = await client.patch<PrintJob>(`/print-jobs/${id}/`, jobData);
+        return response.data;
+    },
+    detectSpoolFromGcode: async (id: number) => {
+        const response = await client.post<{ status: string; message: string; job: PrintJob }>(`/print-jobs/${id}/detect_spool/`);
+        return response.data;
     }
 };
 

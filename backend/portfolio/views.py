@@ -42,6 +42,59 @@ def mm_to_grams(length_mm, material="PLA", diameter_mm=1.75):
     return int(round(weight_g))
 
 
+def detect_spool_from_gcode(printer, filename, file_size):
+    """
+    Attempts to read the G-code footer config block from Moonraker and
+    match the filament_type and filament_colour to a Spool in our inventory.
+    """
+    import re
+    import urllib.parse
+    
+    if not printer.moonraker_host or not filename or not file_size:
+        return None
+
+    host = printer.moonraker_host.strip()
+    if not host.startswith("http://") and not host.startswith("https://"):
+        host = f"http://{host}"
+
+    # Target the last 30KB of the file
+    chunk_size = 30720
+    start_byte = max(0, file_size - chunk_size)
+    headers = {"Range": f"bytes={start_byte}-{file_size}"}
+    
+    quoted_filename = urllib.parse.quote(filename, safe='/')
+    url = f"{host}:{printer.moonraker_port}/server/files/gcodes/{quoted_filename}"
+
+    try:
+        response = requests.get(url, headers=headers, timeout=5)
+        if response.status_code in [200, 206]:
+            content = response.text
+            # Parse filament_type and filament_colour
+            type_match = re.search(r';\s*filament_type\s*=\s*(.*)', content)
+            color_match = re.search(r';\s*filament_colour\s*=\s*(.*)', content)
+
+            filament_type = type_match.group(1).strip() if type_match else None
+            filament_colour = color_match.group(1).strip() if color_match else None
+
+            # Clean quotes if any
+            if filament_type:
+                filament_type = filament_type.strip('\'"')
+            if filament_colour:
+                filament_colour = filament_colour.strip('\'"').lower()
+
+            if filament_type and filament_colour:
+                # Find matching spool (material: case insensitive, color_hex: case insensitive)
+                spools = Spool.objects.filter(
+                    material__iexact=filament_type,
+                    color_hex__iexact=filament_colour
+                )
+                if spools.exists():
+                    return spools.first()
+    except Exception as e:
+        print(f"Error detecting spool from Gcode: {e}")
+    return None
+
+
 class PrinterViewSet(viewsets.ModelViewSet):
     queryset = Printer.objects.all().order_by("name")
     serializer_class = PrinterSerializer
@@ -129,9 +182,15 @@ class PrinterViewSet(viewsets.ModelViewSet):
                 filament_used_mm = float(job.get("filament_used", 0))
                 
                 mounted_spool = printer.mounted_spool
+                
+                # Try auto-detecting the spool from Gcode comments first
+                file_size = job.get("metadata", {}).get("size")
+                detected_spool = detect_spool_from_gcode(printer, filename, file_size)
+                spool_to_use = detected_spool if detected_spool else mounted_spool
+                
                 material_used_g = 0
                 if filament_used_mm > 0:
-                    material_type = mounted_spool.material if mounted_spool else "PLA"
+                    material_type = spool_to_use.material if spool_to_use else "PLA"
                     material_used_g = mm_to_grams(filament_used_mm, material=material_type)
                 
                 status_str = job.get("status", "completed")
@@ -161,7 +220,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
                     title=title,
                     filename=filename,
                     moonraker_job_id=job_id,
-                    spool=mounted_spool,
+                    spool=spool_to_use,
                     outcome=outcome,
                     printer=printer,
                     print_time_seconds=duration_seconds,
@@ -203,6 +262,49 @@ class PrintCategoryViewSet(viewsets.ModelViewSet):
 class PrintJobViewSet(viewsets.ModelViewSet):
     queryset = PrintJob.objects.all().order_by("ended_at")
     serializer_class = PrintJobSerializer
+
+    @action(detail=True, methods=["post"])
+    def detect_spool(self, request, pk=None):
+        print_job = self.get_object()
+        if not print_job.printer:
+            return Response(
+                {"status": "error", "message": "No printer associated with this print job."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        printer = print_job.printer
+        host = printer.moonraker_host.strip()
+        if not host.startswith("http://") and not host.startswith("https://"):
+            host = f"http://{host}"
+            
+        metadata_url = f"{host}:{printer.moonraker_port}/server/files/metadata"
+        params = {"filename": print_job.filename}
+        
+        file_size = None
+        try:
+            res = requests.get(metadata_url, params=params, timeout=5)
+            if res.status_code == 200:
+                metadata = res.json().get("result", {})
+                file_size = metadata.get("size")
+        except Exception:
+            pass
+            
+        detected_spool = detect_spool_from_gcode(printer, print_job.filename, file_size)
+        if detected_spool:
+            print_job.spool = detected_spool
+            print_job.save()
+            
+            serializer = self.get_serializer(print_job)
+            return Response({
+                "status": "success",
+                "message": f"Successfully detected and assigned spool: {detected_spool.color_name} {detected_spool.material}",
+                "job": serializer.data
+            })
+        else:
+            return Response(
+                {"status": "error", "message": "Could not automatically detect a matching spool from G-code. Ensure the spool color and material are configured in your inventory, and the printer is online."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
 
 class PrintJobArtifactViewSet(viewsets.ModelViewSet):

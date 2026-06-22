@@ -174,6 +174,10 @@ const Creations: React.FC = () => {
                 isOpen={isDetailsModalOpen}
                 onClose={() => setIsDetailsModalOpen(false)}
                 job={selectedJob}
+                onUpdate={async (updatedJob) => {
+                    setSelectedJob(updatedJob);
+                    await fetchCreations();
+                }}
             />
         </div>
     );
