@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { X } from 'lucide-react';
 import { api } from '../api/endpoints';
 
@@ -8,7 +8,27 @@ interface AddSpoolModalProps {
     onSpoolAdded: () => void;
 }
 
+const COLOR_PRESETS = [
+    { name: 'Black', hex: '#1f2937' },
+    { name: 'White', hex: '#ffffff' },
+    { name: 'Red', hex: '#ef4444' },
+    { name: 'Orange', hex: '#f97316' },
+    { name: 'Yellow', hex: '#eab308' },
+    { name: 'Green', hex: '#22c55e' },
+    { name: 'Blue', hex: '#3b82f6' },
+    { name: 'Purple', hex: '#a855f7' },
+    { name: 'Pink', hex: '#ec4899' },
+    { name: 'Grey', hex: '#6b7280' },
+];
+
+const getColorHexFromName = (name: string): string | null => {
+    const lower = name.toLowerCase().trim();
+    const match = COLOR_PRESETS.find(preset => lower.includes(preset.name.toLowerCase()));
+    return match ? match.hex : null;
+};
+
 const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolAdded }) => {
+    const customColorRef = useRef<HTMLInputElement>(null);
     const [loading, setLoading] = useState(false);
     const [formData, setFormData] = useState({
         color_name: '',
@@ -23,7 +43,27 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
-        setFormData(prev => ({ ...prev, [name]: value }));
+        setFormData(prev => {
+            const next = { ...prev, [name]: value };
+            if (name === 'color_name') {
+                const detectedHex = getColorHexFromName(value);
+                // Only auto-update if the user hasn't modified color_hex from default `#000000`
+                // or if it was previously auto-detected/empty
+                if (detectedHex && (prev.color_hex === '#000000' || getColorHexFromName(prev.color_name) === prev.color_hex)) {
+                    next.color_hex = detectedHex;
+                }
+            }
+            return next;
+        });
+    };
+
+    const handlePresetClick = (preset: { name: string; hex: string }) => {
+        setFormData(prev => ({
+            ...prev,
+            color_hex: preset.hex,
+            // Only overwrite color_name if it is currently empty or if it matches a preset name
+            color_name: !prev.color_name || COLOR_PRESETS.some(p => p.name === prev.color_name) ? preset.name : prev.color_name
+        }));
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -92,26 +132,71 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Color Hex</label>
-                            <div className="flex gap-2">
-                                <input
-                                    type="color"
-                                    name="color_hex"
-                                    value={formData.color_hex}
-                                    onChange={handleChange}
-                                    className="h-10 w-12 bg-transparent border-0 p-0 cursor-pointer rounded-lg"
-                                />
-                                <input
-                                    type="text"
-                                    name="color_hex"
-                                    value={formData.color_hex}
-                                    onChange={handleChange}
-                                    className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-900 font-mono focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all"
-                                />
-                            </div>
+                    <div>
+                        <div className="flex justify-between items-center mb-1.5">
+                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">Color Selection</label>
+                            <span className="text-xs font-mono text-gray-400 bg-gray-50 border border-gray-100 rounded-md px-1.5 py-0.5">
+                                {formData.color_hex}
+                            </span>
                         </div>
+                        <div className="flex flex-wrap gap-2 p-2 bg-gray-50 border border-gray-200 rounded-xl">
+                            {COLOR_PRESETS.map((preset) => (
+                                <button
+                                    key={preset.name}
+                                    type="button"
+                                    onClick={() => handlePresetClick(preset)}
+                                    className={`w-8 h-8 rounded-full border transition-all relative group/preset cursor-pointer flex items-center justify-center ${
+                                        formData.color_hex.toLowerCase() === preset.hex.toLowerCase()
+                                            ? 'ring-2 ring-blue-500 scale-110 border-blue-500 shadow-md'
+                                            : 'border-black/10 hover:scale-105 hover:border-black/30'
+                                    }`}
+                                    style={{ backgroundColor: preset.hex }}
+                                    title={preset.name}
+                                >
+                                    {formData.color_hex.toLowerCase() === preset.hex.toLowerCase() && (
+                                        <span className={`w-2 h-2 rounded-full ${preset.name === 'White' ? 'bg-black' : 'bg-white'}`} />
+                                    )}
+                                </button>
+                            ))}
+                            
+                            {/* Hidden custom color input picker */}
+                            <input
+                                ref={customColorRef}
+                                type="color"
+                                name="color_hex"
+                                value={formData.color_hex}
+                                onChange={handleChange}
+                                className="sr-only"
+                            />
+                            
+                            {/* Custom Color Bubble */}
+                            <button
+                                type="button"
+                                onClick={() => customColorRef.current?.click()}
+                                className={`w-8 h-8 rounded-full border transition-all relative cursor-pointer flex items-center justify-center ${
+                                    !COLOR_PRESETS.some(p => p.hex.toLowerCase() === formData.color_hex.toLowerCase())
+                                        ? 'ring-2 ring-blue-500 scale-110 border-blue-500 shadow-md'
+                                        : 'border-gray-300 hover:scale-105 hover:border-gray-400 bg-white'
+                                }`}
+                                style={{
+                                    backgroundColor: !COLOR_PRESETS.some(p => p.hex.toLowerCase() === formData.color_hex.toLowerCase()) 
+                                        ? formData.color_hex 
+                                        : undefined
+                                }}
+                                title="Custom Color Picker"
+                            >
+                                {COLOR_PRESETS.some(p => p.hex.toLowerCase() === formData.color_hex.toLowerCase()) ? (
+                                    <span className="absolute inset-0 rounded-full bg-gradient-to-tr from-pink-500 via-red-500 to-yellow-500 opacity-90 hover:opacity-100 flex items-center justify-center text-white text-xs font-bold font-sans select-none">
+                                        +
+                                    </span>
+                                ) : (
+                                    <span className="w-2 h-2 rounded-full bg-white shadow-sm" />
+                                )}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Material</label>
                             <select
@@ -130,20 +215,6 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                                 <option value="OTHER">Other</option>
                             </select>
                         </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Initial Weight (g)</label>
-                            <input
-                                type="number"
-                                name="initial_weight_grams"
-                                value={formData.initial_weight_grams}
-                                onChange={handleChange}
-                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
-                                required
-                            />
-                        </div>
                         <div>
                             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Price (€)</label>
                             <input
@@ -156,6 +227,18 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                                 placeholder="e.g. 19.90"
                             />
                         </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Initial Weight (g)</label>
+                        <input
+                            type="number"
+                            name="initial_weight_grams"
+                            value={formData.initial_weight_grams}
+                            onChange={handleChange}
+                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                            required
+                        />
                     </div>
 
                     <button
