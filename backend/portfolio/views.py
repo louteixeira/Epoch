@@ -163,6 +163,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
             history_data = response.json()
             jobs = history_data.get("result", {}).get("jobs", [])
             imported_count = 0
+            updated_count = 0
             
             for job in jobs:
                 job_id = job.get("job_id")
@@ -201,7 +202,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
                 else:
                     outcome = "FAILURE"
 
-                # 1. Prevent duplicates, but correct dates if they differ (self-correction)
+                # 1. Prevent duplicates, but correct dates/details if they differ (self-correction)
                 existing_job = PrintJob.objects.filter(moonraker_job_id=job_id).first()
                 if existing_job:
                     changed = False
@@ -211,8 +212,21 @@ class PrinterViewSet(viewsets.ModelViewSet):
                     if existing_job.ended_at != ended_at:
                         existing_job.ended_at = ended_at
                         changed = True
+                    if existing_job.outcome != outcome:
+                        existing_job.outcome = outcome
+                        changed = True
+                    if existing_job.print_time_seconds != duration_seconds:
+                        existing_job.print_time_seconds = duration_seconds
+                        changed = True
+                    if existing_job.material_used_g != material_used_g:
+                        existing_job.material_used_g = material_used_g
+                        changed = True
+                    if not existing_job.spool and spool_to_use:
+                        existing_job.spool = spool_to_use
+                        changed = True
                     if changed:
                         existing_job.save()
+                        updated_count += 1
                     continue
                     
                 # 2. Create a new PrintJob
@@ -234,7 +248,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
             return Response({
                 "status": "success",
                 "imported_count": imported_count,
-                "message": f"Successfully synced history! Imported {imported_count} new print job(s)."
+                "message": f"Successfully synced history! Imported {imported_count} new print job(s) and updated {updated_count} existing job(s)."
             })
             
         except requests.exceptions.RequestException as e:

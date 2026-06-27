@@ -176,7 +176,6 @@ const SettingsPage: React.FC = () => {
                     ...prev,
                     [id]: { success: true, count: res.imported_count, message: res.message }
                 }));
-                // Reload dashboard data dynamically if needed, but alert is fine for feedback
             } else {
                 setSyncResults(prev => ({
                     ...prev,
