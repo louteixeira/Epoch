@@ -54,39 +54,40 @@ const Portfolio: React.FC = () => {
     });
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const data = await api.getPrintJobs();
-                setJobs(data);
+    const fetchData = async () => {
+        try {
+            const data = await api.getPrintJobs();
+            setJobs(data);
 
-                // Quick Stats Calc
-                const totalJobs = data.length;
-                if (totalJobs > 0) {
-                    const successCount = data.filter(j => j.status === 'success').length;
-                    const totalTimeSeconds = data.reduce((acc, j) => acc + (j.duration_seconds || 0), 0);
-                    const totalFilament = data.reduce((acc, j) => acc + (j.material_used_g || 0), 0);
+            // Quick Stats Calc
+            const totalJobs = data.length;
+            if (totalJobs > 0) {
+                const successCount = data.filter(j => j.status === 'success').length;
+                const totalTimeSeconds = data.reduce((acc, j) => acc + (j.duration_seconds || 0), 0);
+                const totalFilament = data.reduce((acc, j) => acc + (j.material_used_g || 0), 0);
 
-                    setStats({
-                        totalTime: Math.round(totalTimeSeconds / 3600),
-                        successRate: Math.round((successCount / totalJobs) * 100),
-                        filamentUsed: parseFloat((totalFilament / 1000).toFixed(1)),
-                        totalJobs
-                    });
-                } else {
-                    setStats({
-                        totalTime: 0,
-                        successRate: 0,
-                        filamentUsed: 0,
-                        totalJobs: 0
-                    });
-                }
-            } catch (e) {
-                console.error("Failed to fetch dashboard data", e);
-            } finally {
-                setLoading(false);
+                setStats({
+                    totalTime: Math.round(totalTimeSeconds / 3600),
+                    successRate: Math.round((successCount / totalJobs) * 100),
+                    filamentUsed: parseFloat((totalFilament / 1000).toFixed(1)),
+                    totalJobs
+                });
+            } else {
+                setStats({
+                    totalTime: 0,
+                    successRate: 0,
+                    filamentUsed: 0,
+                    totalJobs: 0
+                });
             }
-        };
+        } catch (e) {
+            console.error("Failed to fetch dashboard data", e);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
         fetchData();
     }, []);
 
@@ -140,6 +141,10 @@ const Portfolio: React.FC = () => {
                 isOpen={isDetailsModalOpen}
                 onClose={() => setIsDetailsModalOpen(false)}
                 job={selectedJob}
+                onUpdate={async (updatedJob) => {
+                    setSelectedJob(updatedJob);
+                    await fetchData();
+                }}
             />
         </div>
     );

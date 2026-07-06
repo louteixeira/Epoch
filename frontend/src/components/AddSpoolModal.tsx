@@ -30,6 +30,7 @@ const getColorHexFromName = (name: string): string | null => {
 const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolAdded }) => {
     const customColorRef = useRef<HTMLInputElement>(null);
     const [loading, setLoading] = useState(false);
+    const [formError, setFormError] = useState('');
     const [formData, setFormData] = useState({
         color_name: '',
         color_hex: '#000000',
@@ -68,6 +69,7 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setFormError('');
         setLoading(true);
         try {
             const payload = {
@@ -88,7 +90,7 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
             });
         } catch (error) {
             console.error("Failed to add spool", error);
-            alert("Failed to add spool. Check console.");
+            setFormError("Failed to add spool.");
         } finally {
             setLoading(false);
         }
@@ -240,6 +242,10 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                             required
                         />
                     </div>
+
+                    {formError && (
+                        <p className="text-xs text-red-500 font-semibold">{formError}</p>
+                    )}
 
                     <button
                         type="submit"

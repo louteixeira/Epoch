@@ -64,6 +64,7 @@ const Creations: React.FC = () => {
     const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
 
     const [selectedJob, setSelectedJob] = useState<PrintJob | null>(null);
     const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
@@ -92,22 +93,24 @@ const Creations: React.FC = () => {
 
     const handleDeleteClick = (id: number) => {
         setDeleteTargetId(id);
+        setDeleteError('');
         setIsDeleteModalOpen(true);
     };
 
     const handleDeleteConfirm = async () => {
         if (deleteTargetId === null) return;
         setDeleting(true);
+        setDeleteError('');
         try {
             await api.deletePrintJob(deleteTargetId);
             await fetchCreations();
             setIsDeleteModalOpen(false);
         } catch (error) {
             console.error("Failed to delete creation", error);
-            alert("Failed to delete creation. Check console.");
+            setDeleteError("Failed to delete creation.");
         } finally {
             setDeleting(false);
-            setDeleteTargetId(null);
+            if (!deleteError) setDeleteTargetId(null);
         }
     };
 
@@ -168,6 +171,7 @@ const Creations: React.FC = () => {
                 title="Delete Creation"
                 message="Are you sure you want to delete this creation from your gallery? This action cannot be undone."
                 loading={deleting}
+                error={deleteError}
             />
 
             <CreationDetailsModal

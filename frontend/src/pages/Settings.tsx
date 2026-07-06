@@ -15,6 +15,7 @@ const SettingsPage: React.FC = () => {
 
     // Printer Form State
     const [isAdding, setIsAdding] = useState(false);
+    const [addError, setAddError] = useState('');
     const [newPrinter, setNewPrinter] = useState({
         name: '',
         brand: '',
@@ -28,6 +29,7 @@ const SettingsPage: React.FC = () => {
 
     // Editing State (mapped by printer ID)
     const [editingConfigs, setEditingConfigs] = useState<Record<number, Partial<Printer>>>({});
+    const [saveResults, setSaveResults] = useState<Record<number, { success: boolean; message: string }>>({});
 
     // Test & Sync states (mapped by printer ID)
     const [testingId, setTestingId] = useState<number | null>(null);
@@ -40,6 +42,7 @@ const SettingsPage: React.FC = () => {
     const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
 
     const loadData = async () => {
         try {
@@ -74,6 +77,7 @@ const SettingsPage: React.FC = () => {
 
     const handleCreatePrinter = async (e: React.FormEvent) => {
         e.preventDefault();
+        setAddError('');
         try {
             const payload = {
                 name: newPrinter.name,
@@ -101,7 +105,7 @@ const SettingsPage: React.FC = () => {
             await loadData();
         } catch (err) {
             console.error("Failed to create printer", err);
-            alert("Failed to add printer. Verify fields.");
+            setAddError("Failed to add printer. Verify fields.");
         }
     };
 
@@ -109,6 +113,7 @@ const SettingsPage: React.FC = () => {
         const config = editingConfigs[id];
         const original = printers.find(p => p.id === id);
         if (!config || !original) return;
+        setSaveResults(prev => ({ ...prev, [id]: null as any }));
 
         try {
             const payload = {
@@ -122,10 +127,10 @@ const SettingsPage: React.FC = () => {
 
             await api.updatePrinter(id, payload);
             await loadData();
-            alert("Printer configuration updated successfully!");
+            setSaveResults(prev => ({ ...prev, [id]: { success: true, message: "Updated successfully!" } }));
         } catch (err) {
             console.error("Failed to update printer config", err);
-            alert("Failed to update printer config. Check fields.");
+            setSaveResults(prev => ({ ...prev, [id]: { success: false, message: "Failed to update config." } }));
         }
     };
 
@@ -195,22 +200,24 @@ const SettingsPage: React.FC = () => {
 
     const handleDeleteClick = (id: number) => {
         setDeleteTargetId(id);
+        setDeleteError('');
         setIsDeleteModalOpen(true);
     };
 
     const handleDeleteConfirm = async () => {
         if (deleteTargetId === null) return;
         setDeleting(true);
+        setDeleteError('');
         try {
             await api.deletePrinter(deleteTargetId);
             await loadData();
             setIsDeleteModalOpen(false);
         } catch (error) {
             console.error("Failed to delete printer", error);
-            alert("Failed to delete printer.");
+            setDeleteError("Failed to delete printer.");
         } finally {
             setDeleting(false);
-            setDeleteTargetId(null);
+            if (!deleteError) setDeleteTargetId(null);
         }
     };
 
@@ -340,6 +347,10 @@ const SettingsPage: React.FC = () => {
                             </select>
                         </div>
 
+                        {addError && (
+                            <p className="text-xs text-red-500 font-semibold">{addError}</p>
+                        )}
+
                         <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
                             <button
                                 type="button"
@@ -364,6 +375,7 @@ const SettingsPage: React.FC = () => {
                         const config = editingConfigs[printer.id] || {};
                         const testRes = testResults[printer.id];
                         const syncRes = syncResults[printer.id];
+                        const saveRes = saveResults[printer.id];
                         const activeSpool = spools.find(s => s.id === config.mounted_spool);
 
                         return (
@@ -491,7 +503,14 @@ const SettingsPage: React.FC = () => {
                                         </div>
                                     </div>
 
-                                    <div className="flex justify-end pt-1 border-t border-gray-100">
+                                    <div className="flex items-center justify-between pt-1 border-t border-gray-100">
+                                        <div>
+                                            {saveRes && (
+                                                <span className={`text-xs font-semibold ${saveRes.success ? 'text-emerald-600' : 'text-red-500'}`}>
+                                                    {saveRes.message}
+                                                </span>
+                                            )}
+                                        </div>
                                         <button
                                             onClick={() => handleSaveConfig(printer.id)}
                                             className="bg-slate-950 hover:bg-slate-800 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
@@ -555,6 +574,7 @@ const SettingsPage: React.FC = () => {
                 title="Delete Printer"
                 message="Are you sure you want to delete this printer? This will not delete your past print jobs, but it will remove all connection settings."
                 loading={deleting}
+                error={deleteError}
             />
         </div>
     );

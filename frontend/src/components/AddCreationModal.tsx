@@ -12,6 +12,7 @@ interface AddCreationModalProps {
 
 const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, onCreationAdded }) => {
     const [loading, setLoading] = useState(false);
+    const [formError, setFormError] = useState('');
     const [fetchingData, setFetchingData] = useState(true);
     const [printers, setPrinters] = useState<Printer[]>([]);
     const [spools, setSpools] = useState<Spool[]>([]);
@@ -100,8 +101,9 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setFormError('');
         if (!formData.printer || !formData.spool) {
-            alert("Please make sure a printer and spool are selected.");
+            setFormError("Please make sure a printer and spool are selected.");
             return;
         }
 
@@ -139,7 +141,7 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
             setUserEditedFilename(false);
         } catch (error) {
             console.error("Failed to add creation", error);
-            alert("Failed to add creation. Verify fields and try again.");
+            setFormError("Failed to add creation. Verify fields and try again.");
         } finally {
             setLoading(false);
         }
@@ -294,6 +296,10 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                                 placeholder="Any details about layer heights, temps, print settings..."
                             />
                         </div>
+
+                        {formError && (
+                            <p className="text-xs text-red-500 font-semibold">{formError}</p>
+                        )}
 
                         <button
                             type="submit"

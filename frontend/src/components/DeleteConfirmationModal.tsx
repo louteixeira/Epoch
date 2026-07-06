@@ -17,6 +17,7 @@ interface DeleteConfirmationModalProps {
     message: string;
     warningMessage?: string;
     loading?: boolean;
+    error?: string;
 }
 
 const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
@@ -27,6 +28,7 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
     message,
     warningMessage,
     loading = false,
+    error,
 }) => {
     return (
         <AlertDialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
@@ -52,6 +54,10 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
                             <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
                             <span>{warningMessage}</span>
                         </div>
+                    )}
+
+                    {error && (
+                        <p className="text-xs text-red-500 font-semibold">{error}</p>
                     )}
 
                     <AlertDialogFooter className="flex flex-row gap-3 mt-6 sm:space-x-0">

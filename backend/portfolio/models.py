@@ -74,13 +74,13 @@ class Spool(models.Model):
 
     @property
     def remaining_weight_grams(self):
-        # Sum up material used in all print jobs for this spool
-        used = sum(job.material_used_g for job in self.print_jobs.all() if job.material_used_g)
+        # Sum up material used in print job spool items
+        used = sum(item.material_used_g for item in self.print_job_items.all() if item.material_used_g)
         return max(0, self.initial_weight_grams - used)
 
     @property
     def used_weight_grams(self):
-        return sum(job.material_used_g for job in self.print_jobs.all() if job.material_used_g)
+        return sum(item.material_used_g for item in self.print_job_items.all() if item.material_used_g)
 
     def __str__(self):
         return f"{self.color_name} {self.material}"
@@ -145,8 +145,8 @@ class PrintJob(models.Model):
         max_length=100, blank=True, null=True, unique=True, help_text="Unique job ID from Moonraker history"
     )
 
-    spool = models.ForeignKey(
-        Spool, on_delete=models.SET_NULL, null=True, blank=True, related_name="print_jobs"
+    spools = models.ManyToManyField(
+        Spool, through="PrintJobSpool", related_name="print_jobs_multi", blank=True
     )
 
     outcome = models.CharField(
@@ -182,7 +182,28 @@ class PrintJob(models.Model):
     ended_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
-        return f"{self.filename} (Spool {self.spool}g)"
+        return f"{self.filename}"
+
+
+class PrintJobSpool(models.Model):
+    """
+    Through model linking a PrintJob to one or more Spools with specific material usage.
+    """
+
+    print_job = models.ForeignKey(
+        PrintJob, on_delete=models.CASCADE, related_name="spool_items"
+    )
+
+    spool = models.ForeignKey(
+        Spool, on_delete=models.CASCADE, related_name="print_job_items"
+    )
+
+    material_used_g = models.IntegerField(
+        default=0, help_text="Material used from this specific spool in grams"
+    )
+
+    def __str__(self):
+        return f"{self.print_job.filename} - {self.spool} ({self.material_used_g}g)"
 
 
 class PrintJobArtifact(models.Model):

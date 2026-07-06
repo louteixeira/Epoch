@@ -22,46 +22,88 @@ const formatDuration = (seconds: number | null) => {
 const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onClose, job, onUpdate }) => {
     const [spools, setSpools] = useState<Spool[]>([]);
     const [updating, setUpdating] = useState(false);
+    const [selectedSpoolId, setSelectedSpoolId] = useState<string | number>('');
+    const [localSpools, setLocalSpools] = useState<PrintJobSpoolItem[]>([]);
+    const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     useEffect(() => {
         if (isOpen) {
+            setStatusMsg(null);
             api.getSpools().then(setSpools).catch(console.error);
         }
     }, [isOpen]);
 
-    const handleSpoolChange = async (spoolId: number | null) => {
+    useEffect(() => {
+        if (job) {
+            setSelectedSpoolId(job.spools?.[0]?.spool || '');
+            setLocalSpools(job.spools ? [...job.spools] : []);
+        }
+    }, [job]);
+
+    const handleAutoDetectSpool = async () => {
         if (!job) return;
         setUpdating(true);
+        setStatusMsg(null);
         try {
-            const updated = await api.updatePrintJob(job.id, { spool: spoolId });
-            if (onUpdate) {
-                onUpdate(updated);
+            const res = await api.detectSpoolFromGcode(job.id);
+            if (res.status === 'success') {
+                setStatusMsg({ type: 'success', text: res.message || "Spool auto-detected successfully." });
+                if (res.job) {
+                    setSelectedSpoolId(res.job.spools?.[0]?.spool || '');
+                    setLocalSpools(res.job.spools ? [...res.job.spools] : []);
+                }
+                if (onUpdate) {
+                    onUpdate(res.job);
+                }
+            } else {
+                setStatusMsg({ type: 'error', text: res.message || "Failed to auto-detect spool." });
             }
-        } catch (err) {
-            console.error("Failed to update print job spool", err);
-            alert("Failed to update spool. Check console.");
+        } catch (err: any) {
+            const errorMsg = err.response?.data?.message || err.message || "Auto-detection failed.";
+            console.error("Auto-detect spool failed", err);
+            setStatusMsg({ type: 'error', text: errorMsg });
         } finally {
             setUpdating(false);
         }
     };
 
-    const handleAutoDetectSpool = async () => {
+    const handleAddSpoolLocal = (spoolId: number) => {
+        const spoolObj = spools.find(s => s.id === spoolId);
+        if (!spoolObj) return;
+        const newItem: PrintJobSpoolItem = {
+            id: -Date.now() - Math.floor(Math.random() * 1000),
+            spool: spoolId,
+            spool_name: spoolObj.color_name,
+            spool_material: spoolObj.material,
+            spool_color_hex: spoolObj.color_hex,
+            spool_brand: spoolObj.brand,
+            material_used_g: localSpools.length === 0 ? (job?.material_used_g || 0) : 0,
+        };
+        setLocalSpools(prev => [...prev, newItem]);
+    };
+
+    const handleRemoveSpoolLocal = (itemId: number) => {
+        setLocalSpools(prev => prev.filter(item => item.id !== itemId));
+    };
+
+    const handleUpdateWeightLocal = (itemId: number, weight: number) => {
+        setLocalSpools(prev => prev.map(item => item.id === itemId ? { ...item, material_used_g: weight } : item));
+    };
+
+    const handleSaveAllChanges = async () => {
         if (!job) return;
         setUpdating(true);
+        setStatusMsg(null);
         try {
-            const res = await api.detectSpoolFromGcode(job.id);
-            if (res.status === 'success') {
-                alert(res.message);
-                if (onUpdate) {
-                    onUpdate(res.job);
-                }
-            } else {
-                alert(res.message || "Failed to auto-detect spool.");
+            const spoolsPayload = localSpools.map(s => ({ spool_id: s.spool, material_used_g: s.material_used_g }));
+            const res = await api.managePrintJobSpools(job.id, { action: 'sync', spools: spoolsPayload } as any);
+            if (onUpdate && res.job) {
+                onUpdate(res.job);
+                setLocalSpools(res.job.spools ? [...res.job.spools] : []);
             }
-        } catch (err: any) {
-            const errorMsg = err.response?.data?.message || err.message || "Auto-detection failed.";
-            console.error("Auto-detect spool failed", err);
-            alert(errorMsg);
+        } catch (err) {
+            console.error("Failed to save spool changes", err);
+            setStatusMsg({ type: 'error', text: "Failed to save changes." });
         } finally {
             setUpdating(false);
         }
@@ -84,9 +126,19 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
 
     // Fallbacks for spool and printer
     const printerName = job.printer_name || 'Unknown Printer';
-    const spoolName = job.spool_name || 'Unknown Material';
-    const spoolMaterial = job.spool_material || 'PLA';
-    const spoolColorHex = job.spool_color_hex || '#9CA3AF'; // Gray fallback
+    const spoolColorHex = job.spool_color_hex || '#9CA3AF';
+
+    const assignedSpoolIds = new Set(localSpools.map(item => item.spool));
+    const availableSpools = spools.filter(s => !assignedSpoolIds.has(s.id));
+    const hasUnsavedChanges = (() => {
+        const original = job?.spools || [];
+        if (localSpools.length !== original.length) return true;
+        for (const item of localSpools) {
+            const origItem = original.find(o => o.spool === item.spool);
+            if (!origItem || origItem.material_used_g !== item.material_used_g) return true;
+        }
+        return false;
+    })();
 
     return (
         <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
@@ -171,7 +223,7 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                             </div>
 
                             {/* Filament Info */}
-                            <div className="flex items-start gap-4 p-4 rounded-2xl bg-slate-50/80 border border-slate-100 transition-colors hover:bg-slate-50">
+                            <div className="flex items-start gap-4 p-4 rounded-2xl bg-slate-50/80 border border-slate-100 sm:col-span-2 transition-colors hover:bg-slate-50">
                                 <div className="p-2.5 bg-white rounded-xl shadow-sm flex items-center justify-center">
                                     <div
                                         className="w-5 h-5 rounded-full shadow-inner ring-2 ring-white"
@@ -179,33 +231,115 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                                     />
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                    <div className="flex justify-between items-center mb-1">
-                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Filament</p>
+                                    <div className="flex justify-between items-center gap-4 mb-3">
+                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Filament Spools</p>
                                         <button
                                             type="button"
                                             disabled={updating || !job.printer}
                                             onClick={handleAutoDetectSpool}
-                                            className="text-[10px] font-bold text-blue-600 hover:text-blue-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-colors"
+                                            className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:bg-blue-50/80 active:bg-blue-100/80 border border-blue-200/60 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-all duration-200 px-2.5 py-1 rounded-full"
                                             title="Scan printer G-code for filament properties"
                                         >
-                                            <Sparkles size={11} /> Auto-Detect
+                                            <Sparkles size={11} className="text-blue-500" />
+                                            <span>Scan</span>
                                         </button>
                                     </div>
-                                    {updating ? (
-                                        <p className="text-sm font-semibold text-slate-500 animate-pulse">Updating...</p>
+
+                                    {/* Multi-spool list */}
+                                    {localSpools.length > 0 ? (
+                                        <div className="space-y-3 mb-4">
+                                            {localSpools.map((item) => (
+                                                <div key={item.id} className="flex items-center justify-between gap-3 bg-white p-2.5 rounded-xl border border-slate-200/60 shadow-sm text-sm">
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        <div
+                                                            className="w-4 h-4 rounded-full shadow-inner flex-shrink-0 ring-1 ring-slate-200"
+                                                            style={{ backgroundColor: item.spool_color_hex }}
+                                                        />
+                                                        <span className="font-semibold text-slate-700 truncate">
+                                                            {item.spool_name} {item.spool_material} ({item.spool_brand})
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center gap-2 flex-shrink-0">
+                                                        <div className="flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                disabled={updating}
+                                                                value={item.material_used_g}
+                                                                onChange={(e) => {
+                                                                    const val = Math.max(0, Number(e.target.value));
+                                                                    handleUpdateWeightLocal(item.id, val);
+                                                                }}
+                                                                onKeyDown={(e) => (e.key === '-' || e.key === 'e') && e.preventDefault()}
+                                                                className="w-12 bg-transparent text-right font-bold text-slate-700 focus:outline-none text-xs"
+                                                                title="Grams used"
+                                                            />
+                                                            <span className="text-xs font-semibold text-slate-400">g</span>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            disabled={updating}
+                                                            onClick={() => handleRemoveSpoolLocal(item.id)}
+                                                            className="p-1 text-slate-400 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50"
+                                                            title="Remove spool"
+                                                        >
+                                                            <X size={16} />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
                                     ) : (
+                                        <div className="mb-4">
+                                            <select
+                                                disabled={updating}
+                                                value=""
+                                                onChange={(e) => e.target.value && handleAddSpoolLocal(Number(e.target.value))}
+                                                className="text-xs font-semibold text-slate-500 bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-3 py-1.5 outline-none cursor-pointer transition-all w-full disabled:opacity-50"
+                                            >
+                                                <option value="">+ Assign a spool to this print...</option>
+                                                {spools.map(s => (
+                                                    <option key={s.id} value={s.id}>
+                                                        {s.color_name} {s.material} ({s.brand})
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    {/* Add Spool Dropdown */}
+                                    <div className="flex items-center gap-2 pt-2 border-t border-slate-200/60">
                                         <select
-                                            value={job.spool || ''}
-                                            onChange={(e) => handleSpoolChange(e.target.value ? Number(e.target.value) : null)}
-                                            className="text-sm font-semibold text-slate-700 bg-transparent border-0 border-b border-dashed border-slate-300 hover:border-slate-500 focus:border-blue-500 focus:ring-0 p-0 pr-6 outline-none cursor-pointer transition-all max-w-full truncate"
+                                            disabled={updating || availableSpools.length === 0}
+                                            value=""
+                                            onChange={(e) => e.target.value && handleAddSpoolLocal(Number(e.target.value))}
+                                            className="text-xs font-semibold text-slate-500 bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-3 py-1.5 outline-none cursor-pointer transition-all w-full disabled:opacity-50"
                                         >
-                                            <option value="">-- Unassigned --</option>
-                                            {spools.map(s => (
+                                            <option value="">
+                                                {availableSpools.length === 0 ? "All available spools assigned" : "+ Add another spool to this print..."}
+                                            </option>
+                                            {availableSpools.map(s => (
                                                 <option key={s.id} value={s.id}>
                                                     {s.color_name} {s.material} ({s.brand})
                                                 </option>
                                             ))}
                                         </select>
+                                        {hasUnsavedChanges && (
+                                            <button
+                                                type="button"
+                                                disabled={updating}
+                                                onClick={handleSaveAllChanges}
+                                                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50 flex-shrink-0"
+                                                title="Save all spool changes"
+                                            >
+                                                Save
+                                            </button>
+                                        )}
+                                    </div>
+                                    {statusMsg && (
+                                        <p className={`text-xs font-semibold mt-2.5 ${statusMsg.type === 'success' ? 'text-emerald-600' : 'text-red-500'}`}>
+                                            {statusMsg.text}
+                                        </p>
                                     )}
                                 </div>
                             </div>

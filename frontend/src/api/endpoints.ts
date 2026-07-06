@@ -25,13 +25,23 @@ export interface Spool {
     is_active: boolean;
 }
 
+export interface PrintJobSpoolItem {
+    id: number;
+    spool: number;
+    spool_name: string;
+    spool_material: string;
+    spool_color_hex: string;
+    spool_brand: string;
+    material_used_g: number;
+}
+
 export interface PrintJob {
     id: number;
     print_name: string;
     filename: string;
     moonraker_job_id: string | null;
     printer: number;
-    spool: number | null;
+    spools?: PrintJobSpoolItem[];
     started_at: string;
     ended_at: string | null;
     status: 'success' | 'failed' | 'cancelled' | 'printing';
@@ -104,6 +114,10 @@ export const api = {
     },
     detectSpoolFromGcode: async (id: number) => {
         const response = await client.post<{ status: string; message: string; job: PrintJob }>(`/print-jobs/${id}/detect_spool/`);
+        return response.data;
+    },
+    managePrintJobSpools: async (id: number, data: { action: 'add' | 'remove' | 'update_weight'; spool_id?: number; item_id?: number; material_used_g?: number }) => {
+        const response = await client.post<{ status: string; job: PrintJob }>(`/print-jobs/${id}/manage_spools/`, data);
         return response.data;
     }
 };

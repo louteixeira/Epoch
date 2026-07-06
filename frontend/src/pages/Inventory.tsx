@@ -68,6 +68,7 @@ const Inventory: React.FC = () => {
     const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
 
     const fetchData = async () => {
         try {
@@ -87,22 +88,24 @@ const Inventory: React.FC = () => {
 
     const handleDeleteClick = (id: number) => {
         setDeleteTargetId(id);
+        setDeleteError('');
         setIsDeleteModalOpen(true);
     };
 
     const handleDeleteConfirm = async () => {
         if (deleteTargetId === null) return;
         setDeleting(true);
+        setDeleteError('');
         try {
             await api.deleteSpool(deleteTargetId);
             await fetchData();
             setIsDeleteModalOpen(false);
         } catch (err) {
             console.error("Failed to delete spool", err);
-            alert("Failed to delete spool. Check console.");
+            setDeleteError("Failed to delete spool.");
         } finally {
             setDeleting(false);
-            setDeleteTargetId(null);
+            if (!deleteError) setDeleteTargetId(null);
         }
     };
 
@@ -187,6 +190,7 @@ const Inventory: React.FC = () => {
                 message="Are you sure you want to delete this spool from your inventory? This action cannot be undone."
                 warningMessage="Warning: Any creations associated with this spool will not be deleted, but they will lose their spool assignment."
                 loading={deleting}
+                error={deleteError}
             />
         </div>
     );

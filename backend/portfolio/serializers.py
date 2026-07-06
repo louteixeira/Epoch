@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Printer, Spool, Print, PrintCategory, PrintJob, PrintJobArtifact
+from .models import Printer, Spool, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool
 
 
 class PrinterSerializer(serializers.ModelSerializer):
@@ -41,14 +41,26 @@ class PrintCategorySerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
+class PrintJobSpoolSerializer(serializers.ModelSerializer):
+    spool_name = serializers.CharField(source="spool.color_name", read_only=True)
+    spool_material = serializers.CharField(source="spool.material", read_only=True)
+    spool_color_hex = serializers.CharField(source="spool.color_hex", read_only=True)
+    spool_brand = serializers.CharField(source="spool.brand", read_only=True)
+
+    class Meta:
+        model = PrintJobSpool
+        fields = "__all__"
+
+
 class PrintJobSerializer(serializers.ModelSerializer):
     print_name = serializers.CharField(source="title", required=False)
     status = serializers.SerializerMethodField()
     duration_seconds = serializers.IntegerField(source="print_time_seconds", required=False)
     printer_name = serializers.CharField(source="printer.name", read_only=True)
-    spool_name = serializers.CharField(source="spool.color_name", read_only=True)
-    spool_material = serializers.CharField(source="spool.material", read_only=True)
-    spool_color_hex = serializers.CharField(source="spool.color_hex", read_only=True)
+    spool_name = serializers.SerializerMethodField()
+    spool_material = serializers.SerializerMethodField()
+    spool_color_hex = serializers.SerializerMethodField()
+    spools = PrintJobSpoolSerializer(source="spool_items", many=True, read_only=True)
     cost = serializers.SerializerMethodField()
 
     class Meta:
@@ -58,7 +70,7 @@ class PrintJobSerializer(serializers.ModelSerializer):
             "title",
             "filename",
             "moonraker_job_id",
-            "spool",
+            "spools",
             "outcome",
             "rating",
             "notes",
@@ -86,17 +98,37 @@ class PrintJobSerializer(serializers.ModelSerializer):
             return "cancelled"
         return "printing"
 
+    def get_spool_name(self, obj):
+        first_item = obj.spool_items.first()
+        if first_item and first_item.spool:
+            return first_item.spool.color_name
+        return None
+
+    def get_spool_material(self, obj):
+        first_item = obj.spool_items.first()
+        if first_item and first_item.spool:
+            return first_item.spool.material
+        return None
+
+    def get_spool_color_hex(self, obj):
+        first_item = obj.spool_items.first()
+        if first_item and first_item.spool:
+            return first_item.spool.color_hex
+        return None
+
     def get_cost(self, obj):
         filament_cost = 0.0
         electricity_cost = 0.0
         
         # 1. Calculate Filament Cost
-        if obj.spool and obj.spool.price and obj.material_used_g and obj.spool.initial_weight_grams:
-            try:
-                # filament_cost = (material_used_g / initial_weight_grams) * spool_price
-                filament_cost = (obj.material_used_g / obj.spool.initial_weight_grams) * float(obj.spool.price)
-            except Exception:
-                pass
+        spool_items = obj.spool_items.all()
+        if spool_items.exists():
+            for item in spool_items:
+                if item.spool and item.spool.price and item.material_used_g and item.spool.initial_weight_grams:
+                    try:
+                        filament_cost += (item.material_used_g / item.spool.initial_weight_grams) * float(item.spool.price)
+                    except Exception:
+                        pass
                 
         # 2. Calculate Electricity Cost
         if obj.printer and obj.print_time_seconds:

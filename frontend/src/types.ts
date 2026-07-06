@@ -12,7 +12,15 @@ export interface Spool {
 
 export interface PrintJob {
     id: number;
-    spool: number;
+    spools?: {
+        id: number;
+        spool: number;
+        spool_name: string;
+        spool_material: string;
+        spool_color_hex: string;
+        spool_brand: string;
+        material_used_g: number;
+    }[];
     filename: string;
     grams_used: number;
     date_added: string;
