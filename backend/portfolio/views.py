@@ -14,7 +14,27 @@ from .serializers import (
     PrintJobSerializer,
     PrintJobArtifactSerializer,
     SpoolSerializer,
+    RegisterSerializer,
+    UserSerializer,
 )
+from rest_framework import generics
+from django.contrib.auth.models import User
+from rest_framework.permissions import AllowAny, IsAuthenticated
+
+
+class RegisterView(generics.CreateAPIView):
+    queryset = User.objects.all()
+    permission_classes = (AllowAny,)
+    serializer_class = RegisterSerializer
+
+
+class UserView(generics.RetrieveAPIView):
+    queryset = User.objects.all()
+    permission_classes = (IsAuthenticated,)
+    serializer_class = UserSerializer
+
+    def get_object(self):
+        return self.request.user
 
 
 def mm_to_grams(length_mm, material="PLA", diameter_mm=1.75):

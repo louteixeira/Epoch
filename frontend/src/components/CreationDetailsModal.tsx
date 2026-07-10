@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, Clock, Scale, Calendar, CheckCircle, XCircle, AlertCircle, Printer as PrinterIcon, FileText, Coins, Sparkles } from 'lucide-react';
 import { api } from '../api/endpoints';
-import type { PrintJob, Spool } from '../api/endpoints';
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import type { PrintJob, Spool, PrintJobSpoolItem } from '../api/endpoints';
 
 interface CreationDetailsModalProps {
     isOpen: boolean;
@@ -22,7 +22,6 @@ const formatDuration = (seconds: number | null) => {
 const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onClose, job, onUpdate }) => {
     const [spools, setSpools] = useState<Spool[]>([]);
     const [updating, setUpdating] = useState(false);
-    const [selectedSpoolId, setSelectedSpoolId] = useState<string | number>('');
     const [localSpools, setLocalSpools] = useState<PrintJobSpoolItem[]>([]);
     const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -35,7 +34,6 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
 
     useEffect(() => {
         if (job) {
-            setSelectedSpoolId(job.spools?.[0]?.spool || '');
             setLocalSpools(job.spools ? [...job.spools] : []);
         }
     }, [job]);
@@ -49,7 +47,6 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
             if (res.status === 'success') {
                 setStatusMsg({ type: 'success', text: res.message || "Spool auto-detected successfully." });
                 if (res.job) {
-                    setSelectedSpoolId(res.job.spools?.[0]?.spool || '');
                     setLocalSpools(res.job.spools ? [...res.job.spools] : []);
                 }
                 if (onUpdate) {

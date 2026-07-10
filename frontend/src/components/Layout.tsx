@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, Disc, Menu, X, Settings, Box } from 'lucide-react';
+import { LayoutDashboard, Disc, Menu, X, Settings, Box, LogOut } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 interface LayoutProps {
     children: React.ReactNode;
@@ -9,6 +10,7 @@ interface LayoutProps {
 
 const Layout: React.FC<LayoutProps> = ({ children, activeTab, onTabChange }) => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+    const { logout } = useAuth();
 
     const navItems = [
         { id: 'portfolio', label: 'Portfolio', icon: LayoutDashboard },
@@ -68,7 +70,7 @@ const Layout: React.FC<LayoutProps> = ({ children, activeTab, onTabChange }) => 
                     ))}
                 </nav>
 
-                <div className="p-4 border-t border-gray-100">
+                <div className="p-4 border-t border-gray-100 flex flex-col space-y-2">
                     <button
                         onClick={() => onTabChange('settings')}
                         className={`w-full flex items-center justify-center p-3 rounded-lg transition-colors cursor-pointer
@@ -80,6 +82,13 @@ const Layout: React.FC<LayoutProps> = ({ children, activeTab, onTabChange }) => 
                         title="Settings & Printers"
                     >
                         <Settings size={20} />
+                    </button>
+                    <button
+                        onClick={() => logout()}
+                        className="w-full flex items-center justify-center p-3 rounded-lg transition-colors cursor-pointer text-gray-400 hover:text-red-600 hover:bg-red-50"
+                        title="Logout"
+                    >
+                        <LogOut size={20} />
                     </button>
                 </div>
             </aside>
