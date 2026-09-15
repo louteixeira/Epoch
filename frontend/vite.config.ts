@@ -11,4 +11,10 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  server: {
+    // Same-origin /api in the browser; Vite forwards it to Django in dev.
+    proxy: {
+      "/api": "http://127.0.0.1:8000",
+    },
+  },
 })
