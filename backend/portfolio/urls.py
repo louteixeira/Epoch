@@ -12,6 +12,8 @@ from .views import (
     PrintJobArtifactViewSet,
     SpoolViewSet,
     RegisterView,
+    RegistrationStatusView,
+    UserListCreateView,
     UserView,
 )
 
@@ -28,6 +30,8 @@ urlpatterns = [
     path("auth/login/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("auth/login/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("auth/register/", RegisterView.as_view(), name="auth_register"),
+    path("auth/registration-status/", RegistrationStatusView.as_view(), name="auth_registration_status"),
     path("auth/user/", UserView.as_view(), name="auth_user"),
+    path("users/", UserListCreateView.as_view(), name="users"),
     path("", include(router.urls)),
 ]

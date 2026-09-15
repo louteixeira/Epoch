@@ -6,8 +6,11 @@ import {
     CheckCircle2, AlertTriangle, Save, Loader2, Disc
 } from 'lucide-react';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
+import UserManagement from '../components/UserManagement';
+import { useAuth } from '../context/AuthContext';
 
 const SettingsPage: React.FC = () => {
+    const { user } = useAuth();
     const [printers, setPrinters] = useState<Printer[]>([]);
     const [spools, setSpools] = useState<Spool[]>([]);
     const [loading, setLoading] = useState(true);
@@ -566,6 +569,9 @@ const SettingsPage: React.FC = () => {
                     )}
                 </div>
             </div>
+
+            {/* Users Section (admins only) */}
+            {user?.is_staff && <UserManagement />}
 
             <DeleteConfirmationModal
                 isOpen={isDeleteModalOpen}

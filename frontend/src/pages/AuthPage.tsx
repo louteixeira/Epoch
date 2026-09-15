@@ -1,15 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
+import { authApi } from '../api/auth';
 import { Lock, User, Mail, ArrowRight, Loader2, Zap } from 'lucide-react';
 
 const AuthPage: React.FC = () => {
-    const [isLogin, setIsLogin] = useState(true);
     const { login, register } = useAuth();
-    
+
     const [formData, setFormData] = useState({ username: '', email: '', password: '' });
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    // No accounts yet: show first-run setup instead of login. Later users are added by an admin in Settings.
+    const [firstRun, setFirstRun] = useState(false);
+    const isLogin = !firstRun;
+
+    useEffect(() => {
+        authApi.registrationStatus()
+            .then(({ first_run }) => setFirstRun(first_run))
+            .catch(() => setFirstRun(false));
+    }, []);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -23,8 +32,14 @@ const AuthPage: React.FC = () => {
                 await register(formData);
             }
         } catch (err: unknown) {
-            const error = err as any;
-            setError(error.response?.data?.detail || error.response?.data?.username?.[0] || 'Authentication failed. Please check your credentials.');
+            const data = (err as { response?: { data?: { detail?: string; username?: string[]; password?: string[] } } })
+                .response?.data;
+            setError(
+                data?.detail ||
+                data?.username?.[0] ||
+                data?.password?.join(' ') ||
+                'Authentication failed. Please check your credentials.'
+            );
         } finally {
             setIsLoading(false);
         }
@@ -49,10 +64,10 @@ const AuthPage: React.FC = () => {
                 </div>
                 
                 <h2 className="text-3xl font-extrabold text-center text-gray-900 mb-2 tracking-tight">
-                    {isLogin ? 'Welcome back' : 'Create an account'}
+                    {isLogin ? 'Welcome back' : 'Set up Epoch'}
                 </h2>
                 <p className="text-center text-gray-500 mb-8 text-sm">
-                    {isLogin ? 'Enter your details to access Epoch.' : 'Join us and start managing your fleet.'}
+                    {isLogin ? 'Enter your details to access Epoch.' : 'Create the admin account for this server.'}
                 </p>
 
                 {error && (
@@ -146,17 +161,11 @@ const AuthPage: React.FC = () => {
                     </button>
                 </form>
 
-                <div className="mt-8 text-center">
-                    <button
-                        onClick={() => {
-                            setIsLogin(!isLogin);
-                            setError('');
-                        }}
-                        className="text-gray-500 hover:text-slate-900 text-sm font-medium transition-colors"
-                    >
-                        {isLogin ? "Don't have an account? Sign up" : "Already have an account? Sign in"}
-                    </button>
-                </div>
+                {isLogin && (
+                    <p className="mt-8 text-center text-gray-400 text-sm">
+                        Need an account? Ask your admin to add you.
+                    </p>
+                )}
             </motion.div>
         </div>
     );

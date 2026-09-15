@@ -18,14 +18,47 @@ from .serializers import (
     UserSerializer,
 )
 from rest_framework import generics
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.views import APIView
 from django.contrib.auth.models import User
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 
 
 class RegisterView(generics.CreateAPIView):
+    """First-run setup: creates the admin account. Closed once any user exists;
+    after that, admins add users through UserListCreateView."""
     queryset = User.objects.all()
+    authentication_classes = ()
     permission_classes = (AllowAny,)
     serializer_class = RegisterSerializer
+
+    def create(self, request, *args, **kwargs):
+        if User.objects.exists():
+            raise PermissionDenied("Registration is closed. Ask an admin to add you.")
+        return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        user = serializer.save()
+        user.is_staff = True
+        user.save(update_fields=["is_staff"])
+
+
+class UserListCreateView(generics.ListCreateAPIView):
+    """Admins list accounts and add new ones from Settings."""
+    queryset = User.objects.order_by("id")
+    permission_classes = (IsAdminUser,)
+    pagination_class = None
+
+    def get_serializer_class(self):
+        return RegisterSerializer if self.request.method == "POST" else UserSerializer
+
+
+class RegistrationStatusView(APIView):
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        return Response({"first_run": not User.objects.exists()})
 
 
 class UserView(generics.RetrieveAPIView):

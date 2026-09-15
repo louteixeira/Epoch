@@ -1,4 +1,6 @@
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from .models import Printer, Spool, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool
 
@@ -6,7 +8,7 @@ from .models import Printer, Spool, Print, PrintCategory, PrintJob, PrintJobArti
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'username', 'email')
+        fields = ('id', 'username', 'email', 'is_staff')
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -15,6 +17,15 @@ class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('id', 'username', 'email', 'password')
+
+    def validate(self, attrs):
+        # Unsaved user so UserAttributeSimilarityValidator can compare against username/email
+        user = User(username=attrs.get('username'), email=attrs.get('email', ''))
+        try:
+            validate_password(attrs['password'], user=user)
+        except DjangoValidationError as e:
+            raise serializers.ValidationError({'password': list(e.messages)})
+        return attrs
 
     def create(self, validated_data):
         user = User.objects.create_user(
