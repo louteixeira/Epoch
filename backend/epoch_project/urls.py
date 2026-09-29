@@ -16,14 +16,31 @@ Including another URLconf
 """
 
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import path, include
+from django.http import FileResponse, Http404
+from django.urls import path, include, re_path
+from django.views.static import serve
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("portfolio.urls")),
+    # Served explicitly (not just under DEBUG): in Docker there's no other
+    # web server in front of Django to hand these off to, so printer photos,
+    # print images and job artifacts would 404 without this.
+    re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
 ]
 
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+def frontend_index(request, *args, **kwargs):
+    """Serve the built SPA's index.html for any path this urlconf hasn't
+    otherwise matched, so a hard refresh or a direct link to a client-side
+    route (e.g. /settings) still loads the app instead of 404ing."""
+    index_path = settings.FRONTEND_DIST / "index.html"
+    if not index_path.exists():
+        raise Http404
+    return FileResponse(open(index_path, "rb"))
+
+
+if settings.FRONTEND_DIST.exists():
+    # Must stay last: it matches everything not already matched above.
+    urlpatterns += [re_path(r"^.*$", frontend_index)]
