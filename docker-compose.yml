@@ -1,0 +1,13 @@
+services:
+  epoch:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    volumes:
+      - epoch_data:/data
+    restart: unless-stopped
+
+volumes:
+  epoch_data:
