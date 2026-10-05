@@ -75,3 +75,8 @@ class UserManagementTests(APITestCase):
     def test_current_user_reports_admin_flag(self):
         self.client.force_authenticate(self.admin)
         self.assertTrue(self.client.get("/api/auth/user/").json()["is_staff"])
+
+
+class DiscoveryTests(APITestCase):
+    def test_printer_discovery_requires_login(self):
+        self.assertEqual(self.client.get("/api/discover-printers/").status_code, 401)

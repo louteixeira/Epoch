@@ -63,6 +63,10 @@ export const api = {
         const response = await client.get<Printer[]>('/printers/');
         return response.data;
     },
+    discoverPrinters: async () => {
+        const response = await client.get<{ printers: any[] }>('/discover-printers/');
+        return response.data;
+    },
     createPrinter: async (printerData: any) => {
         const response = await client.post<Printer>('/printers/', printerData);
         return response.data;

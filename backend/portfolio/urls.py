@@ -15,6 +15,7 @@ from .views import (
     RegistrationStatusView,
     UserListCreateView,
     UserView,
+    DiscoverPrintersView,
 )
 
 
@@ -33,5 +34,6 @@ urlpatterns = [
     path("auth/registration-status/", RegistrationStatusView.as_view(), name="auth_registration_status"),
     path("auth/user/", UserView.as_view(), name="auth_user"),
     path("users/", UserListCreateView.as_view(), name="users"),
+    path("discover-printers/", DiscoverPrintersView.as_view(), name="discover_printers"),
     path("", include(router.urls)),
 ]

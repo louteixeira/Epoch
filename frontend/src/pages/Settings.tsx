@@ -16,6 +16,11 @@ const SettingsPage: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
+    // Discovery State
+    const [isDiscovering, setIsDiscovering] = useState(false);
+    const [discoveredPrinters, setDiscoveredPrinters] = useState<any[]>([]);
+    const [showDiscovered, setShowDiscovered] = useState(false);
+
     // Printer Form State
     const [isAdding, setIsAdding] = useState(false);
     const [addError, setAddError] = useState('');
@@ -77,6 +82,19 @@ const SettingsPage: React.FC = () => {
     useEffect(() => {
         loadData();
     }, []);
+
+    const handleDiscoverPrinters = async () => {
+        setIsDiscovering(true);
+        try {
+            const res = await api.discoverPrinters();
+            setDiscoveredPrinters(res.printers || []);
+            setShowDiscovered(true);
+        } catch (err) {
+            console.error("Failed to discover printers", err);
+        } finally {
+            setIsDiscovering(false);
+        }
+    };
 
     const handleCreatePrinter = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -239,15 +257,66 @@ const SettingsPage: React.FC = () => {
             <div className="space-y-6">
                 <div className="flex justify-between items-center">
                     <h2 className="text-xl font-bold text-gray-900">My 3D Printers</h2>
-                    {!isAdding && (
-                        <button
-                            onClick={() => setIsAdding(true)}
-                            className="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 px-4 rounded-xl transition-all shadow-md active:scale-98 flex items-center gap-2 cursor-pointer text-sm"
-                        >
-                            <Plus size={16} /> Add Printer
-                        </button>
-                    )}
+                    <div className="flex gap-2">
+                        {!isAdding && (
+                            <button
+                                onClick={handleDiscoverPrinters}
+                                disabled={isDiscovering}
+                                className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-2 px-4 rounded-xl transition-all shadow-sm active:scale-98 flex items-center gap-2 cursor-pointer text-sm"
+                            >
+                                {isDiscovering ? <Loader2 size={16} className="animate-spin" /> : <Wifi size={16} />} 
+                                {isDiscovering ? 'Scanning...' : 'Discover'}
+                            </button>
+                        )}
+                        {!isAdding && (
+                            <button
+                                onClick={() => setIsAdding(true)}
+                                className="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 px-4 rounded-xl transition-all shadow-md active:scale-98 flex items-center gap-2 cursor-pointer text-sm"
+                            >
+                                <Plus size={16} /> Add Printer
+                            </button>
+                        )}
+                    </div>
                 </div>
+
+                {/* Discovered Printers List */}
+                {showDiscovered && !isAdding && (
+                    <div className="bg-blue-50/50 rounded-2xl p-6 border border-blue-100 shadow-sm space-y-4">
+                        <div className="flex justify-between items-center border-b border-blue-200/50 pb-2">
+                            <h3 className="font-bold text-blue-900">Discovered Printers</h3>
+                            <button onClick={() => setShowDiscovered(false)} className="text-blue-500 hover:text-blue-700 text-sm font-bold cursor-pointer">Close</button>
+                        </div>
+                        {discoveredPrinters.length > 0 ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {discoveredPrinters.map((dp, idx) => (
+                                    <div key={idx} className="bg-white rounded-xl p-4 border border-blue-100 flex items-center justify-between shadow-sm">
+                                        <div>
+                                            <h4 className="font-bold text-gray-900">{dp.name}</h4>
+                                            <p className="text-xs text-gray-500 font-mono mt-0.5">{dp.host}:{dp.port} ({dp.type})</p>
+                                        </div>
+                                        <button
+                                            onClick={() => {
+                                                setNewPrinter(prev => ({
+                                                    ...prev,
+                                                    name: dp.name,
+                                                    moonraker_host: dp.host,
+                                                    moonraker_port: dp.port
+                                                }));
+                                                setIsAdding(true);
+                                                setShowDiscovered(false);
+                                            }}
+                                            className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition-colors cursor-pointer"
+                                        >
+                                            Use This
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="text-blue-800 text-sm">No printers found on the local network via mDNS.</p>
+                        )}
+                    </div>
+                )}
 
                 {/* Add Printer Form */}
                 {isAdding && (

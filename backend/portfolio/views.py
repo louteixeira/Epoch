@@ -5,6 +5,8 @@ from django.utils import timezone
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+import time
+from zeroconf import ServiceBrowser, Zeroconf, ServiceStateChange
 
 from .models import Printer, Print, PrintCategory, PrintJob, PrintJobArtifact, Spool, PrintJobSpool
 from .serializers import (
@@ -68,6 +70,39 @@ class UserView(generics.RetrieveAPIView):
 
     def get_object(self):
         return self.request.user
+
+
+class DiscoverPrintersView(APIView):
+    def get(self, request):
+        discovered = []
+        def on_service_state_change(zeroconf, service_type, name, state_change):
+            if state_change is ServiceStateChange.Added:
+                info = zeroconf.get_service_info(service_type, name)
+                if info:
+                    addresses = info.parsed_addresses()
+                    if addresses:
+                        # Extract a cleaner name
+                        clean_name = name.split('.')[0]
+                        discovered.append({
+                            "name": clean_name,
+                            "host": addresses[0],
+                            "port": info.port,
+                            "type": "moonraker" if "moonraker" in service_type else "octoprint"
+                        })
+
+        zc = Zeroconf()
+        browser1 = ServiceBrowser(zc, "_moonraker._tcp.local.", handlers=[on_service_state_change])
+        browser2 = ServiceBrowser(zc, "_octoprint._tcp.local.", handlers=[on_service_state_change])
+        time.sleep(2.0) # Wait for responses
+        zc.close()
+        
+        # Deduplicate
+        unique_printers = {}
+        for d in discovered:
+            key = f"{d['host']}:{d['port']}"
+            unique_printers[key] = d
+            
+        return Response({"printers": list(unique_printers.values())})
 
 
 def mm_to_grams(length_mm, material="PLA", diameter_mm=1.75):
