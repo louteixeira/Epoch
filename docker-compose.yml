@@ -1,10 +1,10 @@
 services:
   epoch:
     build: .
-    ports:
-      - "8000:8000"
+    # Host networking so mDNS printer discovery can see the home network;
+    network_mode: host
     env_file:
-      - ./backend/.env
+      - ./.env
     volumes:
       - epoch_data:/data
     restart: unless-stopped
