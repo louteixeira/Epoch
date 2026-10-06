@@ -142,7 +142,7 @@ class PrintJob(models.Model):
     filename = models.CharField(max_length=255, help_text="Original GCode filename")
 
     moonraker_job_id = models.CharField(
-        max_length=100, blank=True, null=True, unique=True, help_text="Unique job ID from Moonraker history"
+        max_length=100, blank=True, null=True, help_text="Job ID from the printer's Moonraker history (unique per printer)"
     )
 
     spools = models.ManyToManyField(
@@ -180,6 +180,14 @@ class PrintJob(models.Model):
     started_at = models.DateTimeField(default=timezone.now)
 
     ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            # Each Moonraker numbers its own jobs, so IDs repeat across printers
+            models.UniqueConstraint(
+                fields=["printer", "moonraker_job_id"], name="unique_moonraker_job_per_printer"
+            ),
+        ]
 
     def __str__(self):
         return f"{self.filename}"

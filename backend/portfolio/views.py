@@ -339,7 +339,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
                     outcome = "FAILURE"
 
                 # 1. Prevent duplicates, but correct dates/details if they differ (self-correction)
-                existing_job = PrintJob.objects.filter(moonraker_job_id=job_id).first()
+                existing_job = PrintJob.objects.filter(printer=printer, moonraker_job_id=job_id).first()
                 if not existing_job:
                     existing_job = PrintJob.objects.create(
                         title=title,

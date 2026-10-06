@@ -1,0 +1,64 @@
+from unittest.mock import MagicMock, patch
+
+from django.contrib.auth.models import User
+from rest_framework.test import APITestCase
+
+from .models import Printer, PrintJob
+
+
+def moonraker_history(jobs_by_host):
+    """Stand-in for requests.get that serves /server/history/list per host."""
+
+    def get(url, **kwargs):
+        host = url.split("//", 1)[1].split(":", 1)[0]
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"result": {"jobs": jobs_by_host[host]}}
+        return response
+
+    return get
+
+
+def job(filename, start_time, duration, status="completed"):
+    # Every Moonraker starts counting at 000001
+    return {
+        "job_id": "000001",
+        "filename": filename,
+        "start_time": start_time,
+        "end_time": start_time + duration,
+        "print_duration": duration,
+        "filament_used": 0,
+        "status": status,
+    }
+
+
+class MultiPrinterSyncTests(APITestCase):
+    def setUp(self):
+        self.client.force_authenticate(User.objects.create_user("owner"))
+        self.voron = Printer.objects.create(name="Voron", brand="Voron", model="2.4", moonraker_host="10.0.0.1")
+        self.ender = Printer.objects.create(name="Ender", brand="Creality", model="3", moonraker_host="10.0.0.2")
+        self.history = {
+            "10.0.0.1": [job("benchy.gcode", 1_700_000_000, 3600)],
+            "10.0.0.2": [job("vase.gcode", 1_700_100_000, 600, status="cancelled")],
+        }
+
+    def sync(self, printer):
+        with patch("portfolio.views.requests.get", side_effect=moonraker_history(self.history)):
+            response = self.client.post(f"/api/printers/{printer.id}/sync_history/")
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data
+
+    def test_same_job_id_on_two_printers_imports_both(self):
+        self.assertEqual(self.sync(self.voron)["imported_count"], 1)
+        self.assertEqual(self.sync(self.ender)["imported_count"], 1)
+
+        voron_job = PrintJob.objects.get(printer=self.voron)
+        ender_job = PrintJob.objects.get(printer=self.ender)
+        self.assertEqual((voron_job.filename, voron_job.outcome, voron_job.print_time_seconds),
+                         ("benchy.gcode", "SUCCESS", 3600))
+        self.assertEqual((ender_job.filename, ender_job.outcome, ender_job.print_time_seconds),
+                         ("vase.gcode", "ABORTED", 600))
+
+    def test_resync_does_not_duplicate(self):
+        self.sync(self.voron)
+        self.assertEqual(self.sync(self.voron)["imported_count"], 0)
+        self.assertEqual(PrintJob.objects.filter(printer=self.voron).count(), 1)
