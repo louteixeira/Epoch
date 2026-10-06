@@ -3,7 +3,7 @@ import { api } from '../api/endpoints';
 import type { Printer, Spool } from '../api/endpoints';
 import {
     Plus, Trash2, Wifi, RefreshCw,
-    CheckCircle2, AlertTriangle, Save, Loader2, Disc
+    CheckCircle2, AlertTriangle, Save, Loader2, Disc, ChevronDown, ChevronRight
 } from 'lucide-react';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
 import UserManagement from '../components/UserManagement';
@@ -20,6 +20,8 @@ const SettingsPage: React.FC = () => {
     const [isDiscovering, setIsDiscovering] = useState(false);
     const [discoveredPrinters, setDiscoveredPrinters] = useState<any[]>([]);
     const [showDiscovered, setShowDiscovered] = useState(false);
+    const [hasScanned, setHasScanned] = useState(false);
+    const [discoverError, setDiscoverError] = useState('');
 
     // Printer Form State
     const [isAdding, setIsAdding] = useState(false);
@@ -83,14 +85,18 @@ const SettingsPage: React.FC = () => {
         loadData();
     }, []);
 
+    // Expands the results panel straight away, then scans
     const handleDiscoverPrinters = async () => {
+        setHasScanned(true);
+        setShowDiscovered(true);
         setIsDiscovering(true);
+        setDiscoverError('');
         try {
             const res = await api.discoverPrinters();
             setDiscoveredPrinters(res.printers || []);
-            setShowDiscovered(true);
         } catch (err) {
             console.error("Failed to discover printers", err);
+            setDiscoverError("The scan failed. Check that the backend is running and try again.");
         } finally {
             setIsDiscovering(false);
         }
@@ -259,14 +265,27 @@ const SettingsPage: React.FC = () => {
                     <h2 className="text-xl font-bold text-gray-900">My 3D Printers</h2>
                     <div className="flex gap-2">
                         {!isAdding && (
-                            <button
-                                onClick={handleDiscoverPrinters}
-                                disabled={isDiscovering}
-                                className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-2 px-4 rounded-xl transition-all shadow-sm active:scale-98 flex items-center gap-2 cursor-pointer text-sm"
-                            >
-                                {isDiscovering ? <Loader2 size={16} className="animate-spin" /> : <Wifi size={16} />} 
-                                {isDiscovering ? 'Scanning...' : 'Discover'}
-                            </button>
+                            // One split button: collapse toggle on the left, Discover on the right
+                            <div className="flex rounded-xl overflow-hidden bg-white border border-gray-200 shadow-sm divide-x divide-gray-200 text-gray-700">
+                                {hasScanned && (
+                                    <button
+                                        onClick={() => setShowDiscovered(!showDiscovered)}
+                                        aria-expanded={showDiscovered}
+                                        title={showDiscovered ? 'Collapse discovered printers' : 'Show discovered printers'}
+                                        className="px-2.5 hover:bg-gray-50 transition-colors cursor-pointer"
+                                    >
+                                        {showDiscovered ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                                    </button>
+                                )}
+                                <button
+                                    onClick={handleDiscoverPrinters}
+                                    disabled={isDiscovering}
+                                    className="font-bold py-2 px-4 hover:bg-gray-50 transition-colors flex items-center gap-2 cursor-pointer text-sm disabled:opacity-70 disabled:cursor-not-allowed"
+                                >
+                                    {isDiscovering ? <Loader2 size={16} className="animate-spin" /> : <Wifi size={16} />}
+                                    {isDiscovering ? 'Scanning...' : 'Discover'}
+                                </button>
+                            </div>
                         )}
                         {!isAdding && (
                             <button
@@ -281,39 +300,55 @@ const SettingsPage: React.FC = () => {
 
                 {/* Discovered Printers List */}
                 {showDiscovered && !isAdding && (
-                    <div className="bg-blue-50/50 rounded-2xl p-6 border border-blue-100 shadow-sm space-y-4">
-                        <div className="flex justify-between items-center border-b border-blue-200/50 pb-2">
-                            <h3 className="font-bold text-blue-900">Discovered Printers</h3>
-                            <button onClick={() => setShowDiscovered(false)} className="text-blue-500 hover:text-blue-700 text-sm font-bold cursor-pointer">Close</button>
+                    <div className="bg-gray-50 rounded-2xl p-6 border border-gray-200 shadow-sm space-y-4">
+                        <div className="flex justify-between items-center border-b border-gray-200 pb-2">
+                            <h3 className="font-bold text-gray-900">Discovered Printers</h3>
                         </div>
-                        {discoveredPrinters.length > 0 ? (
+                        {discoverError ? (
+                            <p className="text-red-600 text-sm">{discoverError}</p>
+                        ) : discoveredPrinters.length > 0 ? (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {discoveredPrinters.map((dp, idx) => (
-                                    <div key={idx} className="bg-white rounded-xl p-4 border border-blue-100 flex items-center justify-between shadow-sm">
-                                        <div>
-                                            <h4 className="font-bold text-gray-900">{dp.name}</h4>
-                                            <p className="text-xs text-gray-500 font-mono mt-0.5">{dp.host}:{dp.port} ({dp.type})</p>
+                                {discoveredPrinters.map((dp, idx) => {
+                                    const alreadyAdded = printers.some(
+                                        p => p.moonraker_host === dp.host && Number(p.moonraker_port) === Number(dp.port)
+                                    );
+                                    return (
+                                        <div key={idx} className={`bg-white rounded-xl p-4 border border-gray-100 flex items-center justify-between shadow-sm ${alreadyAdded ? 'opacity-60' : ''}`}>
+                                            <div>
+                                                <h4 className="font-bold text-gray-900">{dp.name}</h4>
+                                                <p className="text-xs text-gray-500 font-mono mt-0.5">{dp.host}:{dp.port} ({dp.type})</p>
+                                            </div>
+                                            {alreadyAdded ? (
+                                                <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                                                    <CheckCircle2 size={14} /> Already added
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    onClick={() => {
+                                                        setNewPrinter(prev => ({
+                                                            ...prev,
+                                                            name: dp.name,
+                                                            moonraker_host: dp.host,
+                                                            moonraker_port: dp.port
+                                                        }));
+                                                        setIsAdding(true);
+                                                        setShowDiscovered(false);
+                                                    }}
+                                                    className="bg-slate-900 hover:bg-slate-800 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition-colors cursor-pointer"
+                                                >
+                                                    Use This
+                                                </button>
+                                            )}
                                         </div>
-                                        <button
-                                            onClick={() => {
-                                                setNewPrinter(prev => ({
-                                                    ...prev,
-                                                    name: dp.name,
-                                                    moonraker_host: dp.host,
-                                                    moonraker_port: dp.port
-                                                }));
-                                                setIsAdding(true);
-                                                setShowDiscovered(false);
-                                            }}
-                                            className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition-colors cursor-pointer"
-                                        >
-                                            Use This
-                                        </button>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         ) : (
-                            <p className="text-blue-800 text-sm">No printers found on the local network via mDNS.</p>
+                            <p className="text-gray-500 text-sm">
+                                {isDiscovering
+                                    ? 'Scanning your network...'
+                                    : 'No printers found on the local network. Add one manually with its IP address.'}
+                            </p>
                         )}
                     </div>
                 )}
