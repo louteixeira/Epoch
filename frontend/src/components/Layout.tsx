@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, Disc, Menu, X, Settings, Box, LogOut } from 'lucide-react';
+import { LayoutDashboard, Disc, Menu, X, Settings, Box, LogOut, Calculator } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 interface LayoutProps {
@@ -16,6 +16,7 @@ const Layout: React.FC<LayoutProps> = ({ children, activeTab, onTabChange }) => 
         { id: 'portfolio', label: 'Portfolio', icon: LayoutDashboard },
         { id: 'creations', label: 'Creations', icon: Box },
         { id: 'inventory', label: 'Inventory', icon: Disc },
+        { id: 'estimator', label: 'Estimator', icon: Calculator },
     ];
 
     return (

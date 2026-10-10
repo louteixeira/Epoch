@@ -1,11 +1,13 @@
 import React, { useState, useRef } from 'react';
 import { X } from 'lucide-react';
 import { api } from '../api/endpoints';
+import type { Material } from '../api/endpoints';
 
 interface AddSpoolModalProps {
     isOpen: boolean;
     onClose: () => void;
     onSpoolAdded: () => void;
+    materials: Material[];
 }
 
 const COLOR_PRESETS = [
@@ -27,20 +29,23 @@ const getColorHexFromName = (name: string): string | null => {
     return match ? match.hex : null;
 };
 
-const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolAdded }) => {
+const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolAdded, materials }) => {
     const customColorRef = useRef<HTMLInputElement>(null);
     const [loading, setLoading] = useState(false);
     const [formError, setFormError] = useState('');
     const [formData, setFormData] = useState({
         color_name: '',
         color_hex: '#000000',
-        material: 'PLA',
+        material: '',
         initial_weight_grams: 1000,
         brand: 'Generic',
         price: '',
     });
 
     if (!isOpen) return null;
+
+    // Until one is picked, the first material the server lists
+    const material = formData.material || materials[0]?.code || '';
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
@@ -74,6 +79,7 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
         try {
             const payload = {
                 ...formData,
+                material,
                 price: formData.price ? parseFloat(formData.price) : null
             };
             await api.createSpool(payload);
@@ -83,7 +89,7 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
             setFormData({
                 color_name: '',
                 color_hex: '#000000',
-                material: 'PLA',
+                material: '',
                 initial_weight_grams: 1000,
                 brand: 'Generic',
                 price: '',
@@ -203,18 +209,13 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Material</label>
                             <select
                                 name="material"
-                                value={formData.material}
+                                value={material}
                                 onChange={handleChange}
                                 className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
                             >
-                                <option value="PLA">PLA</option>
-                                <option value="PLA+">PLA+</option>
-                                <option value="PETG">PETG</option>
-                                <option value="ABS">ABS</option>
-                                <option value="ASA">ASA</option>
-                                <option value="TPU">TPU</option>
-                                <option value="NYLON">Nylon</option>
-                                <option value="OTHER">Other</option>
+                                {materials.map(m => (
+                                    <option key={m.code} value={m.code}>{m.label}</option>
+                                ))}
                             </select>
                         </div>
                         <div>
