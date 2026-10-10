@@ -2,7 +2,9 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from .models import Printer, Spool, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool
+from .costs import compute_cost
+from .estimation import summarize
+from .models import Estimate, Printer, Spool, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -152,36 +154,8 @@ class PrintJobSerializer(serializers.ModelSerializer):
         return None
 
     def get_cost(self, obj):
-        filament_cost = 0.0
-        electricity_cost = 0.0
-        
-        # 1. Calculate Filament Cost
-        spool_items = obj.spool_items.all()
-        if spool_items.exists():
-            for item in spool_items:
-                if item.spool and item.spool.price and item.material_used_g and item.spool.initial_weight_grams:
-                    try:
-                        filament_cost += (item.material_used_g / item.spool.initial_weight_grams) * float(item.spool.price)
-                    except Exception:
-                        pass
-                
-        # 2. Calculate Electricity Cost
-        if obj.printer and obj.print_time_seconds:
-            try:
-                # electricity_cost = (duration_seconds / 3600.0) * (power_rating_watts / 1000.0) * electricity_cost_per_kwh
-                hours = obj.print_time_seconds / 3600.0
-                kw = obj.printer.power_rating_watts / 1000.0
-                electricity_cost = hours * kw * float(obj.printer.electricity_cost_per_kwh)
-            except Exception:
-                pass
-                
-        total_cost = filament_cost + electricity_cost
-        
-        return {
-            "filament_cost": round(filament_cost, 2),
-            "electricity_cost": round(electricity_cost, 2),
-            "total_cost": round(total_cost, 2)
-        }
+        spool_grams = [(item.spool, item.material_used_g) for item in obj.spool_items.all()]
+        return compute_cost(obj.printer, spool_grams, obj.print_time_seconds)
 
     def to_internal_value(self, data):
         if "print_name" in data and not data.get("title"):
@@ -205,3 +179,30 @@ class PrintJobArtifactSerializer(serializers.ModelSerializer):
     class Meta:
         model = PrintJobArtifact
         fields = "__all__"
+
+
+class EstimateSerializer(serializers.ModelSerializer):
+    printer_name = serializers.CharField(source="printer.name", read_only=True)
+
+    class Meta:
+        model = Estimate
+        fields = ["id", "original_name", "printer", "printer_name", "source", "notes", "assignments", "created_at"]
+        read_only_fields = ["original_name", "source", "notes", "created_at"]
+
+    def validate_assignments(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Expected {slot: spool_id}.")
+        known_slots = {str(s["slot"]) for s in self.instance.slots} if self.instance else set()
+        cleaned = {}
+        for slot, spool_id in value.items():
+            if str(slot) not in known_slots:
+                raise serializers.ValidationError(f"This file has no filament slot {slot}.")
+            if spool_id is None:
+                continue
+            if not Spool.objects.filter(id=spool_id).exists():
+                raise serializers.ValidationError(f"Spool {spool_id} doesn't exist.")
+            cleaned[str(slot)] = spool_id
+        return cleaned
+
+    def to_representation(self, instance):
+        return {**super().to_representation(instance), **summarize(instance)}

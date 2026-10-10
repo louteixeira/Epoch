@@ -13,6 +13,12 @@ export interface Printer {
     electricity_cost_per_kwh: number;
 }
 
+export interface Material {
+    code: string;
+    label: string;
+    density: number;
+}
+
 export interface Spool {
     id: number;
     material: string;
@@ -58,6 +64,69 @@ export interface PrintJob {
     };
 }
 
+export interface CostBreakdown {
+    filament_cost: number;
+    electricity_cost: number;
+    total_cost: number;
+}
+
+export interface EstimateSlot {
+    slot: number;
+    type: string | null;
+    color: string | null;
+    spool: number | null;
+    spool_name: string | null;
+    spool_material: string | null;
+    spool_color_hex: string | null;
+    spool_remaining_g: number | null;
+    spool_has_price: boolean;
+}
+
+export interface EstimateShortage {
+    spool: number;
+    spool_name: string;
+    needed_g: number;
+    remaining_g: number;
+}
+
+export interface EstimateUsage {
+    print_time_seconds: number | null;
+    grams: number;
+    cost: CostBreakdown;
+    shortages: EstimateShortage[];
+}
+
+export interface EstimatePlate extends EstimateUsage {
+    index: number;
+    filaments: { slot: number; grams: number }[];
+}
+
+// What the estimator accepts, from /api/estimates/upload_rules/
+export interface UploadRules {
+    extensions: string[];
+    max_mb: number;
+    gcode_extensions: string[];
+    gcode_head_bytes: number;
+    gcode_tail_bytes: number;
+}
+
+// What a shape estimate leaves out
+export type EstimateNote = 'supports' | 'purge' | 'painted' | 'cutouts' | 'stl_defaults';
+
+export interface Estimate {
+    id: number;
+    original_name: string;
+    printer: number | null;
+    printer_name?: string;
+    source: 'METADATA' | 'GEOMETRY';
+    notes: EstimateNote[];
+    assignments: Record<string, number>;
+    created_at: string;
+    slots: EstimateSlot[];
+    plates: EstimatePlate[];
+    total: EstimateUsage;
+}
+
 export const api = {
     getPrinters: async () => {
         const response = await client.get<Printer[]>('/printers/');
@@ -84,6 +153,10 @@ export const api = {
     },
     syncPrinterHistory: async (id: number) => {
         const response = await client.post<{ status: string; imported_count: number; message: string }>(`/printers/${id}/sync_history/`);
+        return response.data;
+    },
+    getMaterials: async () => {
+        const response = await client.get<Material[]>('/materials/');
         return response.data;
     },
     getSpools: async () => {
@@ -123,6 +196,32 @@ export const api = {
     managePrintJobSpools: async (id: number, data: { action: 'add' | 'remove' | 'update_weight'; spool_id?: number; item_id?: number; material_used_g?: number }) => {
         const response = await client.post<{ status: string; job: PrintJob }>(`/print-jobs/${id}/manage_spools/`, data);
         return response.data;
+    },
+    getEstimates: async () => {
+        const response = await client.get<Estimate[]>('/estimates/');
+        return response.data;
+    },
+    createEstimate: async (file: Blob, filename: string, printerId: number | null, onProgress?: (percent: number) => void) => {
+        const form = new FormData();
+        form.append('file', file, filename);
+        if (printerId !== null) form.append('printer', String(printerId));
+        // The client defaults to JSON, which would make axios serialize the form
+        const response = await client.post<Estimate>('/estimates/', form, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+            onUploadProgress: (e) => e.total && onProgress?.(Math.round((e.loaded / e.total) * 100)),
+        });
+        return response.data;
+    },
+    updateEstimate: async (id: number, data: { printer?: number | null; assignments?: Record<string, number | null> }) => {
+        const response = await client.patch<Estimate>(`/estimates/${id}/`, data);
+        return response.data;
+    },
+    getUploadRules: async () => {
+        const response = await client.get<UploadRules>('/estimates/upload_rules/');
+        return response.data;
+    },
+    deleteEstimate: async (id: number) => {
+        await client.delete(`/estimates/${id}/`);
     }
 };
 

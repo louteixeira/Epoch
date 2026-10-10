@@ -1,14 +1,25 @@
-import math
 import requests
 from datetime import datetime, timezone as dt_timezone
 from django.utils import timezone
-from rest_framework import viewsets, status
+from rest_framework import mixins, viewsets, status
 from rest_framework.decorators import action
+from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from .discovery import candidate_subnets, find_by_mdns, scan_subnets
-from .models import Printer, Print, PrintCategory, PrintJob, PrintJobArtifact, Spool, PrintJobSpool
+from .estimation import analyze_upload, auto_assign, purge_old_files, split_slots
+from .gcode_meta import (
+    GCODE_EXTENSIONS,
+    GCODE_HEAD_BYTES,
+    GCODE_TAIL_BYTES,
+    UPLOAD_EXTENSIONS,
+    EstimateError,
+    parse_gcode_metadata,
+)
+from .materials import DEFAULT_MATERIAL, MATERIALS, mm_to_grams
+from .models import Estimate, Printer, Print, PrintCategory, PrintJob, PrintJobArtifact, Spool, PrintJobSpool
 from .serializers import (
+    EstimateSerializer,
     PrinterSerializer,
     PrintSerializer,
     PrintCategorySerializer,
@@ -79,153 +90,42 @@ class DiscoverPrintersView(APIView):
         return Response({"printers": printers})
 
 
-def mm_to_grams(length_mm, material="PLA", diameter_mm=1.75):
-    """
-    Converts filament length in millimeters to weight in grams
-    based on standard density properties of 3D printing materials.
-    """
-    # Standard densities in g/cm3
-    densities = {
-        "PLA": 1.24,
-        "PLA+": 1.24,
-        "PETG": 1.27,
-        "ABS": 1.04,
-        "ASA": 1.07,
-        "TPU": 1.21,
-        "NYLON": 1.08,
-        "OTHER": 1.20,
-    }
-    density = densities.get(material.upper(), 1.20)
-    
-    radius_mm = diameter_mm / 2.0
-    volume_mm3 = math.pi * (radius_mm ** 2) * length_mm
-    volume_cm3 = volume_mm3 / 1000.0
-    weight_g = volume_cm3 * density
-    return int(round(weight_g))
+class MaterialsView(APIView):
+    """The filament materials spools can be made of, for the frontend's pickers."""
 
-
-def parse_hex_color(hex_str):
-    try:
-        hex_str = hex_str.strip().lstrip('#')
-        if len(hex_str) == 6:
-            r = int(hex_str[0:2], 16)
-            g = int(hex_str[2:4], 16)
-            b = int(hex_str[4:6], 16)
-            return r, g, b
-    except Exception:
-        pass
-    return None
-
-
-def color_distance(rgb1, rgb2):
-    return (rgb1[0] - rgb2[0])**2 + (rgb1[1] - rgb2[1])**2 + (rgb1[2] - rgb2[2])**2
+    def get(self, request):
+        return Response([
+            {"code": code, "label": label, "density": density}
+            for code, (label, density) in MATERIALS.items()
+        ])
 
 
 def detect_spool_from_gcode(printer, filename, file_size):
     """
-    Attempts to read the G-code footer config block from Moonraker and
-    match the filament_type and filament_colour to a Spool in our inventory.
-    Supports multi-filament (semicolon separated) and closest color distance matching.
+    Reads the G-code footer config block from Moonraker and matches each
+    filament's type and colour to a Spool in our inventory.
     """
-    import re
     import urllib.parse
-    
+
     if not printer.moonraker_host or not filename or not file_size:
         return []
-
-    host = printer.moonraker_host.strip()
-    if not host.startswith("http://") and not host.startswith("https://"):
-        host = f"http://{host}"
 
     # Target the last 30KB of the file
     chunk_size = 30720
     start_byte = max(0, file_size - chunk_size)
     headers = {"Range": f"bytes={start_byte}-{file_size}"}
-    
+
     quoted_filename = urllib.parse.quote(filename, safe='/')
-    url = f"{host}:{printer.moonraker_port}/server/files/gcodes/{quoted_filename}"
+    url = f"{printer.moonraker_url}/server/files/gcodes/{quoted_filename}"
 
     detected_items = []
     try:
         response = requests.get(url, headers=headers, timeout=5)
         if response.status_code in [200, 206]:
-            content = response.text
-            # Parse filament_type, filament_colour, filament_weight, filament_used
-            type_match = re.search(r';\s*filament_type\s*=\s*(.*)', content)
-            color_match = re.search(r';\s*filament_colour\s*=\s*(.*)', content)
-            weight_match = re.search(r';\s*filament_weight\s*=\s*(.*)', content)
-            used_match = re.search(r';\s*filament_used\s*=\s*(.*)', content)
-
-            filament_type = type_match.group(1).strip() if type_match else None
-            filament_colour = color_match.group(1).strip() if color_match else None
-            filament_weight = weight_match.group(1).strip() if weight_match else None
-            filament_used = used_match.group(1).strip() if used_match else None
-
-            # Clean quotes if any
-            if filament_type:
-                filament_type = filament_type.strip('\'"')
-            if filament_colour:
-                filament_colour = filament_colour.strip('\'"').lower()
-            if filament_weight:
-                filament_weight = filament_weight.strip('\'"[]')
-            if filament_used:
-                filament_used = filament_used.strip('\'"[]')
-
-            if filament_type and filament_colour:
-                types = [t.strip() for t in filament_type.split(';')]
-                colours = [c.strip() for c in filament_colour.split(';')]
-                
-                weights = []
-                if filament_weight:
-                    # Could be semicolon or comma separated
-                    sep = ';' if ';' in filament_weight else ','
-                    for w in filament_weight.split(sep):
-                        try:
-                            weights.append(float(w.strip()))
-                        except Exception:
-                            weights.append(0.0)
-                elif filament_used:
-                    sep = ';' if ';' in filament_used else ','
-                    for u in filament_used.split(sep):
-                        try:
-                            # filament_used is usually in mm or m. If > 100, likely mm.
-                            val = float(u.strip())
-                            if val > 100:
-                                weights.append(float(mm_to_grams(val)))
-                            else:
-                                # if in meters, convert to mm
-                                weights.append(float(mm_to_grams(val * 1000.0)))
-                        except Exception:
-                            weights.append(0.0)
-                            
-                while len(weights) < len(types):
-                    weights.append(0.0)
-
-                for t, c, w in zip(types, colours, weights):
-                    matched_spool = None
-                    spools = Spool.objects.filter(material__iexact=t, color_hex__iexact=c)
-                    if spools.exists():
-                        matched_spool = spools.first()
-                    else:
-                        # Try closest color distance matching
-                        rgb_gcode = parse_hex_color(c)
-                        if rgb_gcode:
-                            min_dist = float('inf')
-                            candidate_spools = Spool.objects.filter(material__iexact=t)
-                            for spool in candidate_spools:
-                                rgb_spool = parse_hex_color(spool.color_hex)
-                                if not rgb_spool:
-                                    continue
-                                dist = color_distance(rgb_gcode, rgb_spool)
-                                if dist < min_dist:
-                                    min_dist = dist
-                                    matched_spool = spool
-                            if min_dist >= 4000:
-                                matched_spool = None
-                                
-                    if matched_spool:
-                        detected_items.append({"spool": matched_spool, "weight_g": int(round(w))})
-                        
+            for filament in parse_gcode_metadata(response.text)["filaments"]:
+                matched_spool = Spool.objects.best_match(filament["type"], filament["color"])
+                if matched_spool:
+                    detected_items.append({"spool": matched_spool, "weight_g": int(round(filament["grams"]))})
     except Exception as e:
         print(f"Error detecting spool from Gcode: {e}")
     return detected_items
@@ -245,11 +145,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        host = printer.moonraker_host.strip()
-        if not host.startswith("http://") and not host.startswith("https://"):
-            host = f"http://{host}"
-        
-        url = f"{host}:{printer.moonraker_port}/server/info"
+        url = f"{printer.moonraker_url}/server/info"
         headers = {}
 
         try:
@@ -280,11 +176,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
             
-        host = printer.moonraker_host.strip()
-        if not host.startswith("http://") and not host.startswith("https://"):
-            host = f"http://{host}"
-            
-        url = f"{host}:{printer.moonraker_port}/server/history/list"
+        url = f"{printer.moonraker_url}/server/history/list"
         headers = {}
             
         params = {"limit": 100}
@@ -327,7 +219,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
                 
                 material_used_g = 0
                 if filament_used_mm > 0:
-                    material_type = detected_items[0]["spool"].material if detected_items else (mounted_spool.material if mounted_spool else "PLA")
+                    material_type = detected_items[0]["spool"].material if detected_items else (mounted_spool.material if mounted_spool else DEFAULT_MATERIAL)
                     material_used_g = mm_to_grams(filament_used_mm, material=material_type)
                 
                 status_str = job.get("status", "completed")
@@ -439,11 +331,7 @@ class PrintJobViewSet(viewsets.ModelViewSet):
             )
             
         printer = print_job.printer
-        host = printer.moonraker_host.strip()
-        if not host.startswith("http://") and not host.startswith("https://"):
-            host = f"http://{host}"
-            
-        metadata_url = f"{host}:{printer.moonraker_port}/server/files/metadata"
+        metadata_url = f"{printer.moonraker_url}/server/files/metadata"
         params = {"filename": print_job.filename}
         
         file_size = None
@@ -534,3 +422,72 @@ class PrintJobViewSet(viewsets.ModelViewSet):
 class PrintJobArtifactViewSet(viewsets.ModelViewSet):
     queryset = PrintJobArtifact.objects.all().order_by("-id")
     serializer_class = PrintJobArtifactSerializer
+
+
+class EstimateViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Cost forecasts for uploaded slicer files. Create takes a multipart
+    upload; updates change the printer or which spool feeds each filament."""
+
+    queryset = Estimate.objects.select_related("printer").order_by("-created_at")
+    serializer_class = EstimateSerializer
+    parser_classes = (MultiPartParser, JSONParser)
+    pagination_class = None
+
+    MAX_UPLOAD_MB = 200
+
+    @action(detail=False, methods=["get"])
+    def upload_rules(self, request):
+        """What the upload form may send, so the frontend doesn't keep its own copy.
+        Only the two ends of a G-code file are read, so that's all it needs to upload."""
+        return Response({
+            "extensions": UPLOAD_EXTENSIONS,
+            "max_mb": self.MAX_UPLOAD_MB,
+            "gcode_extensions": GCODE_EXTENSIONS,
+            "gcode_head_bytes": GCODE_HEAD_BYTES,
+            "gcode_tail_bytes": GCODE_TAIL_BYTES,
+        })
+
+    def create(self, request):
+        upload = request.FILES.get("file")
+        if not upload:
+            return Response({"detail": "Choose a file to upload."}, status=status.HTTP_400_BAD_REQUEST)
+        if upload.size > self.MAX_UPLOAD_MB * 1024 * 1024:
+            return Response(
+                {"detail": f"Files up to {self.MAX_UPLOAD_MB} MB are supported."}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        printer = None
+        if printer_id := request.data.get("printer"):
+            printer = Printer.objects.filter(id=printer_id).first()
+            if not printer:
+                return Response({"detail": "Unknown printer."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            parsed, source, notes = analyze_upload(upload, upload.name)
+        except EstimateError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        slots, plates = split_slots(parsed)
+        upload.seek(0)
+        estimate = Estimate.objects.create(
+            file=upload,
+            original_name=upload.name[:255],
+            printer=printer,
+            source=source,
+            notes=notes,
+            slots=slots,
+            plates=plates,
+            assignments=auto_assign(slots, printer),
+        )
+        purge_old_files()
+        return Response(self.get_serializer(estimate).data, status=status.HTTP_201_CREATED)
+
+    def perform_destroy(self, instance):
+        instance.file.delete(save=False)
+        instance.delete()

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api/endpoints';
-import type { Spool } from '../api/endpoints';
+import type { Material, Spool } from '../api/endpoints';
 import AddSpoolModal from '../components/AddSpoolModal';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
 
@@ -61,6 +61,7 @@ const SpoolCard = ({ spool, onDelete }: { spool: Spool, onDelete: (id: number) =
 const Inventory: React.FC = () => {
     const [filter, setFilter] = useState('All');
     const [spools, setSpools] = useState<Spool[]>([]);
+    const [materials, setMaterials] = useState<Material[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -84,6 +85,7 @@ const Inventory: React.FC = () => {
 
     useEffect(() => {
         fetchData();
+        api.getMaterials().then(setMaterials).catch(console.error);
     }, []);
 
     const handleDeleteClick = (id: number) => {
@@ -109,11 +111,14 @@ const Inventory: React.FC = () => {
         }
     };
 
-    const filteredSpools = spools.filter(spool => {
-        if (filter === 'All') return true;
-        if (filter === 'Low Stock') return (spool.weight_remaining_g / spool.weight_initial_g) < 0.2;
-        return spool.material === filter;
-    });
+    // One tab per material that's actually in the inventory
+    const tabs = [
+        { code: 'All', label: 'All' },
+        ...materials.filter(m => spools.some(s => s.material === m.code)),
+    ];
+    const activeFilter = tabs.some(tab => tab.code === filter) ? filter : 'All';
+
+    const filteredSpools = spools.filter(spool => activeFilter === 'All' || spool.material === activeFilter);
 
     if (loading) return <div className="p-8 text-center text-gray-500">Loading inventory...</div>;
     if (error) return <div className="p-8 text-center text-red-500">{error}</div>;
@@ -140,16 +145,16 @@ const Inventory: React.FC = () => {
 
             {/* Tabs / Filter */}
             <div className="flex space-x-1 border-b border-gray-100 pb-1">
-                {['All', 'PLA', 'PETG', 'ABS', 'TPU'].map(tab => (
+                {tabs.map(tab => (
                     <button
-                        key={tab}
-                        onClick={() => setFilter(tab)}
-                        className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${filter === tab
+                        key={tab.code}
+                        onClick={() => setFilter(tab.code)}
+                        className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${activeFilter === tab.code
                             ? 'text-blue-600 bg-blue-50/50 border-b-2 border-blue-600'
                             : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'
                             }`}
                     >
-                        {tab}
+                        {tab.label}
                     </button>
                 ))}
             </div>
@@ -180,6 +185,7 @@ const Inventory: React.FC = () => {
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
                 onSpoolAdded={fetchData}
+                materials={materials}
             />
 
             <DeleteConfirmationModal

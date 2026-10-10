@@ -1,6 +1,13 @@
 from django.db import models
 from django.utils import timezone
 
+from .gcode_meta import color_distance, parse_hex_color
+from .materials import DEFAULT_MATERIAL, MATERIAL_CHOICES
+
+# Largest squared RGB distance at which two colours still count as the same
+# filament: about 63 steps in total, so near-identical shades only
+COLOR_MATCH_THRESHOLD = 4000
+
 
 class Printer(models.Model):
     """
@@ -36,8 +43,40 @@ class Printer(models.Model):
         help_text="Filament spool currently loaded in the printer"
     )
 
+    @property
+    def moonraker_url(self):
+        """Base URL of the printer's Moonraker API; hosts without a scheme are plain http."""
+        host = self.moonraker_host.strip()
+        if not host.startswith(("http://", "https://")):
+            host = f"http://{host}"
+        return f"{host}:{self.moonraker_port}"
+
     def __str__(self):
         return f"{self.name} ({self.brand} {self.model})"
+
+
+class SpoolQuerySet(models.QuerySet):
+    def best_match(self, material, color_hex):
+        """
+        The spool matching a slicer's filament: same material, and the exact
+        colour or else the closest one that's still visibly similar.
+        """
+        if not material or not color_hex:
+            return None
+        candidates = self.filter(material__iexact=material)
+        exact = candidates.filter(color_hex__iexact=color_hex).first()
+        if exact:
+            return exact
+
+        target = parse_hex_color(color_hex)
+        if not target:
+            return None
+        best, best_dist = None, COLOR_MATCH_THRESHOLD
+        for spool in candidates:
+            rgb = parse_hex_color(spool.color_hex)
+            if rgb and (dist := color_distance(target, rgb)) < best_dist:
+                best, best_dist = spool, dist
+        return best
 
 
 class Spool(models.Model):
@@ -45,18 +84,9 @@ class Spool(models.Model):
     An actual physical spool owned by the user.
     """
 
-    MATERIAL_CHOICES = [
-        ("PLA", "PLA"),
-        ("PLA+", "PLA+"),
-        ("PETG", "PETG"),
-        ("ABS", "ABS"),
-        ("ASA", "ASA"),
-        ("TPU", "TPU"),
-        ("NYLON", "Nylon"),
-        ("OTHER", "Other"),
-    ]
+    objects = SpoolQuerySet.as_manager()
 
-    material = models.CharField(max_length=20, choices=MATERIAL_CHOICES, default="PLA")
+    material = models.CharField(max_length=20, choices=MATERIAL_CHOICES, default=DEFAULT_MATERIAL)
 
     color_hex = models.CharField(
         max_length=7, default="#000000", help_text="Hex code for UI display"
@@ -227,3 +257,52 @@ class PrintJobArtifact(models.Model):
 
     def __str__(self):
         return f"{self.print_job.filename} - {self.artifact.name}"
+
+
+class Estimate(models.Model):
+    """
+    A cost forecast for a print that hasn't happened yet, read from an
+    uploaded slicer file.
+    """
+
+    class Source(models.TextChoices):
+        METADATA = "METADATA", "Slicer metadata"
+        GEOMETRY = "GEOMETRY", "Model shape"
+
+    file = models.FileField(
+        upload_to="estimates", blank=True, help_text="Uploaded file; cleared after a week"
+    )
+
+    original_name = models.CharField(max_length=255)
+
+    printer = models.ForeignKey(
+        Printer,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="estimates",
+    )
+
+    source = models.CharField(max_length=20, choices=Source.choices, default=Source.METADATA)
+
+    slots = models.JSONField(
+        default=list, help_text="Filaments the file uses: [{slot, type, color}]"
+    )
+
+    plates = models.JSONField(
+        default=list,
+        help_text="Per plate estimate: [{index, print_time_seconds, filaments: [{slot, grams}]}]",
+    )
+
+    assignments = models.JSONField(
+        default=dict, help_text="Spool chosen for each filament slot: {slot: spool_id}"
+    )
+
+    notes = models.JSONField(
+        default=list, help_text="What a shape estimate leaves out, e.g. ['supports', 'purge']"
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.original_name

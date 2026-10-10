@@ -7,6 +7,7 @@ import Inventory from './pages/Inventory';
 import Creations from './pages/Creations';
 import Portfolio from './pages/Portfolio';
 import SettingsPage from './pages/Settings';
+import Estimator from './pages/Estimator';
 import { Loader2 } from 'lucide-react';
 
 function App() {
@@ -30,6 +31,7 @@ function App() {
       case 'portfolio': return <Portfolio />;
       case 'creations': return <Creations />;
       case 'inventory': return <Inventory />;
+      case 'estimator': return <Estimator />;
       case 'settings': return <SettingsPage />;
       default: return <Portfolio />;
     }

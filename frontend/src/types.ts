@@ -1,7 +1,7 @@
 export interface Spool {
     id: number;
     brand?: string;
-    material: 'PLA' | 'PLA+' | 'PETG' | 'ABS' | 'ASA' | 'TPU' | 'NYLON' | 'PC' | 'OTHER';
+    material: string; // a code from /api/materials/
     color_name: string;
     color_hex: string;
     initial_weight_grams: number;
