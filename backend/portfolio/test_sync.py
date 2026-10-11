@@ -11,7 +11,7 @@ def moonraker_history(jobs_by_host):
 
     def get(url, **kwargs):
         host = url.split("//", 1)[1].split(":", 1)[0]
-        response = MagicMock(status_code=200)
+        response = MagicMock(status_code=200, text="")
         response.json.return_value = {"result": {"jobs": jobs_by_host[host]}}
         return response
 

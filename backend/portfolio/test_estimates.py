@@ -14,7 +14,6 @@ from .gcode_meta import (
     GCODE_HEAD_BYTES,
     GCODE_TAIL_BYTES,
     UPLOAD_EXTENSIONS,
-    parse_duration,
     parse_gcode_metadata,
     parse_slice_info,
 )
@@ -107,10 +106,8 @@ class ParseGcodeMetadataTests(SimpleTestCase):
         self.assertEqual(plate["print_time_seconds"], 1430)
         self.assertEqual(plate["filaments"], [{"slot": 1, "type": "PETG", "color": "#FF8000", "grams": 3.69}])
 
-    def test_durations(self):
-        self.assertEqual(parse_duration("1d 2h 3m 4s"), 93784)
-        self.assertEqual(parse_duration("23m50s"), 1430)
-        self.assertIsNone(parse_duration("soon"))
+    def test_windows_line_endings(self):
+        self.assertEqual(parse_gcode_metadata(ORCA_GCODE.replace("\n", "\r\n")), parse_gcode_metadata(ORCA_GCODE))
 
     def test_slice_info_plates(self):
         plates = parse_slice_info(SLICE_INFO.encode())
@@ -247,10 +244,10 @@ class DetectSpoolTests(APITestCase):
             response = self.client.post(f"/api/print-jobs/{job.id}/detect_spool/")
 
         self.assertEqual(response.status_code, 200, response.data)
-        # The PETG slot has no matching spool, so only the white PLA is assigned
+        # The PETG slot has no matching spool, so it's kept without one
         self.assertEqual(
-            [(item.spool_id, item.material_used_g) for item in job.spool_items.all()],
-            [(white.id, 13)],
+            [(item.spool_id, item.material_used_g) for item in job.spool_items.order_by("id")],
+            [(white.id, 13), (None, 2)],
         )
 
 

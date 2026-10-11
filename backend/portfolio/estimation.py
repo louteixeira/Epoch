@@ -39,11 +39,11 @@ def split_slots(parsed_plates):
 
 
 def auto_assign(slots, printer):
-    """Matches each slot to a spool; a single unmatched filament falls back to
-    whatever is mounted on the printer."""
+    """Matches each slot to a spool, preferring the ones loaded in the printer;
+    a single unmatched filament falls back to whatever is mounted on it."""
     assignments = {}
     for slot in slots:
-        spool = Spool.objects.best_match(slot["type"], slot["color"])
+        spool = Spool.objects.best_match(slot["type"], slot["color"], printer=printer)
         if spool:
             assignments[str(slot["slot"])] = spool.id
     if len(slots) == 1 and not assignments and printer and printer.mounted_spool_id:

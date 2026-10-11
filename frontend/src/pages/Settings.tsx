@@ -6,6 +6,7 @@ import {
     CheckCircle2, AlertTriangle, Save, Loader2, Disc, ChevronDown, ChevronRight
 } from 'lucide-react';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
+import PrinterSlots from '../components/PrinterSlots';
 import UserManagement from '../components/UserManagement';
 import { useAuth } from '../context/AuthContext';
 
@@ -524,6 +525,8 @@ const SettingsPage: React.FC = () => {
                                             )}
                                         </div>
                                     </div>
+
+                                    <PrinterSlots printerId={printer.id} spools={spools} />
 
                                     {/* Action Center (Test / Sync status) */}
                                     <div className="space-y-2 text-sm">

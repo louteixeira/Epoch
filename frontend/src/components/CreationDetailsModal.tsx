@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { X, Clock, Scale, Calendar, CheckCircle, XCircle, AlertCircle, Printer as PrinterIcon, FileText, Coins, Sparkles } from 'lucide-react';
+import { X, Clock, Scale, Calendar, CheckCircle, XCircle, AlertCircle, Printer as PrinterIcon, FileText, Coins, Sparkles, Pencil } from 'lucide-react';
 import { api } from '../api/endpoints';
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { PrintJob, Spool, PrintJobSpoolItem } from '../api/endpoints';
+import { UNKNOWN_COLOR, filamentName } from '@/lib/utils';
 
 interface CreationDetailsModalProps {
     isOpen: boolean;
@@ -25,8 +26,27 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
     const [localSpools, setLocalSpools] = useState<PrintJobSpoolItem[]>([]);
     const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+    const [renaming, setRenaming] = useState(false);
+    const [renameError, setRenameError] = useState('');
+
+    const handleRename = async (name: string) => {
+        setRenaming(false);
+        setRenameError('');
+        const newName = name.trim();
+        if (!job || !newName || newName === job.print_name) return;
+        try {
+            const updated = await api.updatePrintJob(job.id, { print_name: newName });
+            if (onUpdate) onUpdate(updated);
+        } catch (err) {
+            console.error("Failed to rename print", err);
+            setRenameError("Failed to rename the print.");
+        }
+    };
+
     useEffect(() => {
         if (isOpen) {
+            setRenaming(false);
+            setRenameError('');
             setStatusMsg(null);
             api.getSpools().then(setSpools).catch(console.error);
         }
@@ -44,16 +64,13 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
         setStatusMsg(null);
         try {
             const res = await api.detectSpoolFromGcode(job.id);
-            if (res.status === 'success') {
-                setStatusMsg({ type: 'success', text: res.message || "Spool auto-detected successfully." });
-                if (res.job) {
-                    setLocalSpools(res.job.spools ? [...res.job.spools] : []);
-                }
+            // Without a match the job still comes back, with its filament recorded as unassigned
+            setStatusMsg({ type: res.status === 'success' ? 'success' : 'error', text: res.message });
+            if (res.job) {
+                setLocalSpools(res.job.spools ? [...res.job.spools] : []);
                 if (onUpdate) {
                     onUpdate(res.job);
                 }
-            } else {
-                setStatusMsg({ type: 'error', text: res.message || "Failed to auto-detect spool." });
             }
         } catch (err: any) {
             const errorMsg = err.response?.data?.message || err.message || "Auto-detection failed.";
@@ -74,9 +91,25 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
             spool_material: spoolObj.material,
             spool_color_hex: spoolObj.color_hex,
             spool_brand: spoolObj.brand,
+            slicer_material: '',
+            slicer_color: '',
             material_used_g: localSpools.length === 0 ? (job?.material_used_g || 0) : 0,
         };
         setLocalSpools(prev => [...prev, newItem]);
+    };
+
+    // Gives filament the G-code listed its spool
+    const handleAssignSpoolLocal = (itemId: number, spoolId: number) => {
+        const spoolObj = spools.find(s => s.id === spoolId);
+        if (!spoolObj) return;
+        setLocalSpools(prev => prev.map(item => item.id === itemId ? {
+            ...item,
+            spool: spoolId,
+            spool_name: spoolObj.color_name,
+            spool_material: spoolObj.material,
+            spool_color_hex: spoolObj.color_hex,
+            spool_brand: spoolObj.brand,
+        } : item));
     };
 
     const handleRemoveSpoolLocal = (itemId: number) => {
@@ -92,8 +125,10 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
         setUpdating(true);
         setStatusMsg(null);
         try {
-            const spoolsPayload = localSpools.map(s => ({ spool_id: s.spool, material_used_g: s.material_used_g }));
-            const res = await api.managePrintJobSpools(job.id, { action: 'sync', spools: spoolsPayload } as any);
+            const res = await api.savePrintJobSpools(
+                job.id,
+                localSpools.map(s => ({ item_id: s.id, spool_id: s.spool, material_used_g: s.material_used_g })),
+            );
             if (onUpdate && res.job) {
                 onUpdate(res.job);
                 setLocalSpools(res.job.spools ? [...res.job.spools] : []);
@@ -123,7 +158,7 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
 
     // Fallbacks for spool and printer
     const printerName = job.printer_name || 'Unknown Printer';
-    const spoolColorHex = job.spool_color_hex || '#9CA3AF';
+    const spoolColorHex = job.spool_color_hex || UNKNOWN_COLOR;
 
     const assignedSpoolIds = new Set(localSpools.map(item => item.spool));
     const availableSpools = spools.filter(s => !assignedSpoolIds.has(s.id));
@@ -131,8 +166,8 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
         const original = job?.spools || [];
         if (localSpools.length !== original.length) return true;
         for (const item of localSpools) {
-            const origItem = original.find(o => o.spool === item.spool);
-            if (!origItem || origItem.material_used_g !== item.material_used_g) return true;
+            const origItem = original.find(o => o.id === item.id);
+            if (!origItem || origItem.spool !== item.spool || origItem.material_used_g !== item.material_used_g) return true;
         }
         return false;
     })();
@@ -169,7 +204,7 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                             transition={{ delay: 0.15, type: "spring", bounce: 0.4 }}
                             className="w-48 h-48 bg-white rounded-3xl shadow-xl flex items-center justify-center text-8xl font-black text-slate-300 z-10 border-4 border-white/50 backdrop-blur-sm"
                         >
-                            {firstLetter}
+                            {job.thumbnail ? <img src={job.thumbnail} alt="" className="w-full h-full object-contain p-2" /> : firstLetter}
                         </motion.div>
 
                         <motion.div
@@ -190,9 +225,37 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                             animate={{ opacity: 1, x: 0 }}
                             transition={{ delay: 0.1 }}
                         >
-                            <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight leading-tight">
-                                {title}
-                            </h2>
+                            {renaming ? (
+                                <input
+                                    autoFocus
+                                    defaultValue={title}
+                                    onBlur={(e) => handleRename(e.currentTarget.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') e.currentTarget.blur();
+                                        if (e.key === 'Escape') {
+                                            // Cancels the rename only, not the whole dialog
+                                            e.stopPropagation();
+                                            e.currentTarget.value = title;
+                                            e.currentTarget.blur();
+                                        }
+                                    }}
+                                    aria-label="Print name"
+                                    className="w-full text-3xl font-extrabold text-slate-900 tracking-tight leading-tight bg-transparent border-b-2 border-blue-500 outline-none pr-10"
+                                />
+                            ) : (
+                                <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight leading-tight pr-10">
+                                    {title}
+                                    <button
+                                        type="button"
+                                        onClick={() => setRenaming(true)}
+                                        className="ml-2 p-1.5 align-middle text-slate-300 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                        title="Rename"
+                                    >
+                                        <Pencil size={16} />
+                                    </button>
+                                </h2>
+                            )}
+                            {renameError && <p className="text-xs font-semibold text-red-500 mt-1">{renameError}</p>}
                             <div className="flex items-center text-slate-500 mt-3 text-sm font-medium">
                                 <Calendar size={16} className="mr-2 opacity-70" />
                                 {new Date(job.started_at).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
@@ -247,15 +310,43 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                                         <div className="space-y-3 mb-4">
                                             {localSpools.map((item) => (
                                                 <div key={item.id} className="flex items-center justify-between gap-3 bg-white p-2.5 rounded-xl border border-slate-200/60 shadow-sm text-sm">
-                                                    <div className="flex items-center gap-2.5 min-w-0">
-                                                        <div
-                                                            className="w-4 h-4 rounded-full shadow-inner flex-shrink-0 ring-1 ring-slate-200"
-                                                            style={{ backgroundColor: item.spool_color_hex }}
-                                                        />
-                                                        <span className="font-semibold text-slate-700 truncate">
-                                                            {item.spool_name} {item.spool_material} ({item.spool_brand})
-                                                        </span>
-                                                    </div>
+                                                    {item.spool !== null ? (
+                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                            <div
+                                                                className="w-4 h-4 rounded-full shadow-inner flex-shrink-0 ring-1 ring-slate-200"
+                                                                style={{ backgroundColor: item.spool_color_hex || undefined }}
+                                                            />
+                                                            <span className="font-semibold text-slate-700 truncate">
+                                                                {item.spool_name} {item.spool_material} ({item.spool_brand})
+                                                            </span>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                            <div
+                                                                className="w-4 h-4 rounded-full shadow-inner flex-shrink-0 ring-1 ring-slate-200"
+                                                                style={{ backgroundColor: item.slicer_color || UNKNOWN_COLOR }}
+                                                                title="Colour in the G-code"
+                                                            />
+                                                            <div className="min-w-0 flex-1">
+                                                                <span className="block text-xs font-semibold text-amber-700 truncate">
+                                                                    <span className="font-mono">{filamentName(item.slicer_material, item.slicer_color) || 'Filament'}</span>, no spool assigned
+                                                                </span>
+                                                                <select
+                                                                    disabled={updating}
+                                                                    value=""
+                                                                    onChange={(e) => e.target.value && handleAssignSpoolLocal(item.id, Number(e.target.value))}
+                                                                    className="mt-1 text-xs font-semibold text-slate-500 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-2 py-1 outline-none cursor-pointer transition-all w-full disabled:opacity-50"
+                                                                >
+                                                                    <option value="">Assign a spool...</option>
+                                                                    {spools.map(s => (
+                                                                        <option key={s.id} value={s.id}>
+                                                                            {s.color_name} {s.material} ({s.brand})
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                        </div>
+                                                    )}
                                                     <div className="flex items-center gap-2 flex-shrink-0">
                                                         <div className="flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
                                                             <input
