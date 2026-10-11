@@ -1,12 +1,15 @@
 import base64
 import shutil
 import tempfile
+import time
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
-from django.test import SimpleTestCase, override_settings
+from django.test import Client, SimpleTestCase, override_settings
 from rest_framework.test import APITestCase
 
 from .gcode_meta import parse_gcode_metadata, parse_thumbnail, title_from_filename
+from .media import LINK_LIFETIME_SECONDS
 from .models import Printer, PrintJob
 from .test_spools import GREEN_GCODE, moonraker
 
@@ -88,6 +91,13 @@ class PrintPictureTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.data)
         return [call.args[0] for call in get.call_args_list]
 
+    def fetch(self, link):
+        """(status, content) of a media link, opened like a browser would: without the login token."""
+        response = Client().get(link)
+        content = b"".join(response.streaming_content) if response.status_code == 200 else b""
+        response.close()
+        return response.status_code, content
+
     def test_sync_keeps_the_preview_and_a_readable_title(self):
         self.sync({"Ditto+Body+-+violet.stl_PLA_2h32m32s.gcode": GCODE_WITH_PREVIEWS})
 
@@ -95,11 +105,32 @@ class PrintPictureTests(APITestCase):
         self.assertEqual(job.title, "Ditto Body - violet")
         self.assertEqual(job.thumbnail.read(), LARGE_PNG)
 
-        serialized = self.client.get(f"/api/print-jobs/{job.id}/").data
-        self.assertEqual(serialized["thumbnail"], f"/media/print_thumbnails/{job.id}.png")
+        link = self.client.get(f"/api/print-jobs/{job.id}/").data["thumbnail"]
+        self.assertTrue(link.startswith(f"/media/print_thumbnails/{job.id}.png?"), link)
+        self.assertEqual(self.fetch(link), (200, LARGE_PNG))
         # Shown next to the print when picking a spool for its filament
         unassigned = self.client.get("/api/print-job-spools/unassigned/").data
-        self.assertEqual(unassigned[0]["jobs"][0]["thumbnail"], serialized["thumbnail"])
+        self.assertEqual(unassigned[0]["jobs"][0]["thumbnail"], link)
+
+    def test_pictures_are_only_served_through_a_signed_link(self):
+        self.sync({"ditto.gcode": GCODE_WITH_PREVIEWS, "bowl.gcode": GCODE_WITH_PREVIEWS})
+        ditto, bowl = (job["thumbnail"] for job in self.client.get("/api/print-jobs/").data)
+        path, signature = ditto.split("?")
+
+        self.assertEqual(self.fetch(ditto)[0], 200)
+        self.assertEqual(self.fetch(path)[0], 403)
+        self.assertEqual(self.fetch(f"{path}?{signature[:-1]}")[0], 403)
+        # A link is for one file only
+        self.assertEqual(self.fetch(f"{bowl.split('?')[0]}?{signature}")[0], 403)
+
+    def test_a_picture_link_expires(self):
+        self.sync({"ditto.gcode": GCODE_WITH_PREVIEWS})
+        link = self.client.get("/api/print-jobs/").data[0]["thumbnail"]
+
+        with patch("portfolio.media.time.time", return_value=time.time() + 2 * LINK_LIFETIME_SECONDS):
+            self.assertEqual(self.fetch(link)[0], 403)
+            # By then the API hands out a new one
+            self.assertEqual(self.fetch(self.client.get("/api/print-jobs/").data[0]["thumbnail"])[0], 200)
 
     def test_preview_is_only_fetched_once(self):
         gcodes = {"ditto.gcode": GCODE_WITH_PREVIEWS}

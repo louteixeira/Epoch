@@ -19,15 +19,17 @@ from django.conf import settings
 from django.contrib import admin
 from django.http import FileResponse, Http404
 from django.urls import path, include, re_path
-from django.views.static import serve
+
+from portfolio.media import serve_media
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("portfolio.urls")),
     # Served explicitly (not just under DEBUG): in Docker there's no other
     # web server in front of Django to hand these off to, so printer photos,
-    # print images and job artifacts would 404 without this.
-    re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+    # print images and job artifacts would 404 without this. Only signed
+    # links from the API are honoured (see portfolio/media.py).
+    re_path(r"^media/(?P<path>.*)$", serve_media),
 ]
 
 
