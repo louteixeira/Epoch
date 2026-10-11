@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Plus, Trash2 } from 'lucide-react';
+import { Search, Plus, Trash2, ArchiveRestore } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { Material, Spool } from '../api/endpoints';
 import AddSpoolModal from '../components/AddSpoolModal';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
 
-const SpoolCard = ({ spool, onDelete }: { spool: Spool, onDelete: (id: number) => void }) => {
+// Can't clash with a material code: those are all upper case
+const ARCHIVED_TAB = 'Archived';
+
+const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id: number) => void, onRestore: (id: number) => void }) => {
     // Convert backend weight fields (might be strings or numbers depending on backend strictness, but interface says number)
     // Ensure we handle defaults safely
     const initial = spool.weight_initial_g || 1000;
@@ -13,7 +16,7 @@ const SpoolCard = ({ spool, onDelete }: { spool: Spool, onDelete: (id: number) =
     const percentage = Math.min(100, Math.max(0, (remaining / initial) * 100));
 
     return (
-        <div className="group bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1 relative">
+        <div className={`group bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1 relative ${spool.archived_at ? 'opacity-70 hover:opacity-100' : ''}`}>
             <div className="flex items-start justify-between mb-4">
                 <div
                     className="w-10 h-10 rounded-full shadow-inner border border-black/5"
@@ -21,16 +24,26 @@ const SpoolCard = ({ spool, onDelete }: { spool: Spool, onDelete: (id: number) =
                 />
                 <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-gray-400 bg-gray-50 px-2 py-1 rounded-md">{spool.material}</span>
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onDelete(spool.id);
-                        }}
-                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all duration-200 cursor-pointer"
-                        title="Delete Spool"
-                    >
-                        <Trash2 size={14} />
-                    </button>
+                    {spool.archived_at ? (
+                        <button
+                            onClick={() => onRestore(spool.id)}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-all duration-200 cursor-pointer"
+                            title="Restore to inventory"
+                        >
+                            <ArchiveRestore size={14} />
+                        </button>
+                    ) : (
+                        <button
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onDelete(spool.id);
+                            }}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all duration-200 cursor-pointer"
+                            title="Delete Spool"
+                        >
+                            <Trash2 size={14} />
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -61,6 +74,7 @@ const SpoolCard = ({ spool, onDelete }: { spool: Spool, onDelete: (id: number) =
 const Inventory: React.FC = () => {
     const [filter, setFilter] = useState('All');
     const [spools, setSpools] = useState<Spool[]>([]);
+    const [archivedSpools, setArchivedSpools] = useState<Spool[]>([]);
     const [materials, setMaterials] = useState<Material[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -73,8 +87,9 @@ const Inventory: React.FC = () => {
 
     const fetchData = async () => {
         try {
-            const data = await api.getSpools();
+            const [data, archived] = await Promise.all([api.getSpools(), api.getSpools(true)]);
             setSpools(data);
+            setArchivedSpools(archived);
         } catch (err) {
             setError('Failed to load inventory');
             console.error(err);
@@ -111,14 +126,27 @@ const Inventory: React.FC = () => {
         }
     };
 
-    // One tab per material that's actually in the inventory
+    const handleRestore = async (id: number) => {
+        try {
+            await api.restoreSpool(id);
+            await fetchData();
+        } catch (err) {
+            console.error("Failed to restore spool", err);
+        }
+    };
+
+    // One tab per material that's actually in the inventory, and one for archived spools when there are any
     const tabs = [
         { code: 'All', label: 'All' },
         ...materials.filter(m => spools.some(s => s.material === m.code)),
+        ...(archivedSpools.length > 0 ? [{ code: ARCHIVED_TAB, label: ARCHIVED_TAB }] : []),
     ];
     const activeFilter = tabs.some(tab => tab.code === filter) ? filter : 'All';
+    const showingArchived = activeFilter === ARCHIVED_TAB;
 
-    const filteredSpools = spools.filter(spool => activeFilter === 'All' || spool.material === activeFilter);
+    const filteredSpools = showingArchived
+        ? archivedSpools
+        : spools.filter(spool => activeFilter === 'All' || spool.material === activeFilter);
 
     if (loading) return <div className="p-8 text-center text-gray-500">Loading inventory...</div>;
     if (error) return <div className="p-8 text-center text-red-500">{error}</div>;
@@ -166,19 +194,22 @@ const Inventory: React.FC = () => {
                         key={spool.id}
                         spool={spool}
                         onDelete={handleDeleteClick}
+                        onRestore={handleRestore}
                     />
                 ))}
 
                 {/* Add New Ghost Card */}
-                <button
-                    onClick={() => setIsModalOpen(true)}
-                    className="group flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-200 hover:border-blue-400 hover:bg-blue-50/30 transition-all h-full min-h-[160px] cursor-pointer"
-                >
-                    <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mb-3 group-hover:bg-blue-100 transition-all">
-                        <Plus className="text-gray-400 group-hover:text-blue-600" size={20} />
-                    </div>
-                    <span className="text-sm font-bold text-gray-400 group-hover:text-blue-600">New Spool</span>
-                </button>
+                {!showingArchived && (
+                    <button
+                        onClick={() => setIsModalOpen(true)}
+                        className="group flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-200 hover:border-blue-400 hover:bg-blue-50/30 transition-all h-full min-h-[160px] cursor-pointer"
+                    >
+                        <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mb-3 group-hover:bg-blue-100 transition-all">
+                            <Plus className="text-gray-400 group-hover:text-blue-600" size={20} />
+                        </div>
+                        <span className="text-sm font-bold text-gray-400 group-hover:text-blue-600">New Spool</span>
+                    </button>
+                )}
             </div>
 
             <AddSpoolModal
@@ -193,8 +224,8 @@ const Inventory: React.FC = () => {
                 onClose={() => setIsDeleteModalOpen(false)}
                 onConfirm={handleDeleteConfirm}
                 title="Delete Spool"
-                message="Are you sure you want to delete this spool from your inventory? This action cannot be undone."
-                warningMessage="Warning: Any creations associated with this spool will not be deleted, but they will lose their spool assignment."
+                message="Are you sure you want to remove this spool from your inventory?"
+                warningMessage="A spool that was used in prints is archived instead of deleted, so those prints keep their spool and cost. You can restore it from the Archived tab."
                 loading={deleting}
                 error={deleteError}
             />

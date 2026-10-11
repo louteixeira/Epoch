@@ -55,9 +55,10 @@ class SpoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = Spool
         fields = "__all__"
+        read_only_fields = ["archived_at"]
 
     def get_is_active(self, obj):
-        return True
+        return obj.archived_at is None
 
     def to_internal_value(self, data):
         if "brand" in data and not data.get("brand"):
@@ -79,10 +80,11 @@ class PrintCategorySerializer(serializers.ModelSerializer):
 
 
 class PrintJobSpoolSerializer(serializers.ModelSerializer):
-    spool_name = serializers.CharField(source="spool.color_name", read_only=True)
-    spool_material = serializers.CharField(source="spool.material", read_only=True)
-    spool_color_hex = serializers.CharField(source="spool.color_hex", read_only=True)
-    spool_brand = serializers.CharField(source="spool.brand", read_only=True)
+    # All null for filament that has no spool yet
+    spool_name = serializers.CharField(source="spool.color_name", read_only=True, allow_null=True)
+    spool_material = serializers.CharField(source="spool.material", read_only=True, allow_null=True)
+    spool_color_hex = serializers.CharField(source="spool.color_hex", read_only=True, allow_null=True)
+    spool_brand = serializers.CharField(source="spool.brand", read_only=True, allow_null=True)
 
     class Meta:
         model = PrintJobSpool
@@ -99,6 +101,8 @@ class PrintJobSerializer(serializers.ModelSerializer):
     spool_color_hex = serializers.SerializerMethodField()
     spools = PrintJobSpoolSerializer(source="spool_items", many=True, read_only=True)
     cost = serializers.SerializerMethodField()
+    needs_spool = serializers.ReadOnlyField()
+    thumbnail = serializers.ReadOnlyField(source="thumbnail_url")
 
     class Meta:
         model = PrintJob
@@ -124,6 +128,8 @@ class PrintJobSerializer(serializers.ModelSerializer):
             "spool_material",
             "spool_color_hex",
             "cost",
+            "needs_spool",
+            "thumbnail",
         ]
 
     def get_status(self, obj):

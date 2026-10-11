@@ -29,16 +29,37 @@ export interface Spool {
     weight_remaining_g: number;
     price: string | null;
     is_active: boolean;
+    archived_at: string | null;
 }
 
+// A filament slot of a printer: what the printer reports is loaded, and the spool it's linked to
+export interface PrinterSlot {
+    code: string;
+    material: string | null;
+    color: string | null;
+    spool: number | null;
+    suggested_spool: number | null;
+}
+
+// One filament of a print. Without a spool, only what the G-code said is known
 export interface PrintJobSpoolItem {
     id: number;
-    spool: number;
-    spool_name: string;
-    spool_material: string;
-    spool_color_hex: string;
-    spool_brand: string;
+    spool: number | null;
+    spool_name: string | null;
+    spool_material: string | null;
+    spool_color_hex: string | null;
+    spool_brand: string | null;
+    slicer_material: string;
+    slicer_color: string;
     material_used_g: number;
+}
+
+// Filament that prints used without a spool assigned, grouped by what the G-code said
+export interface UnassignedFilament {
+    material: string;
+    color: string;
+    grams: number;
+    jobs: { id: number; title: string; thumbnail: string | null; started_at: string; grams: number }[];
 }
 
 export interface PrintJob {
@@ -57,6 +78,8 @@ export interface PrintJob {
     spool_name?: string;
     spool_material?: string;
     spool_color_hex?: string;
+    needs_spool?: boolean;
+    thumbnail?: string | null; // the slicer's preview picture
     cost?: {
         filament_cost: number;
         electricity_cost: number;
@@ -155,12 +178,25 @@ export const api = {
         const response = await client.post<{ status: string; imported_count: number; message: string }>(`/printers/${id}/sync_history/`);
         return response.data;
     },
+    getPrinterSlots: async (id: number) => {
+        const response = await client.get<{ connected: boolean; slots: PrinterSlot[] }>(`/printers/${id}/slots/`);
+        return response.data;
+    },
+    setPrinterSlot: async (id: number, code: string, spool: number | null) => {
+        const response = await client.put<{ connected: boolean; slots: PrinterSlot[] }>(`/printers/${id}/slots/`, { code, spool });
+        return response.data;
+    },
     getMaterials: async () => {
         const response = await client.get<Material[]>('/materials/');
         return response.data;
     },
-    getSpools: async () => {
-        const response = await client.get<Spool[]>('/spools/');
+    // Spools in the inventory; archived ones are only listed when asked for
+    getSpools: async (archived = false) => {
+        const response = await client.get<Spool[]>('/spools/', { params: archived ? { archived: 1 } : undefined });
+        return response.data;
+    },
+    restoreSpool: async (id: number) => {
+        const response = await client.post<Spool>(`/spools/${id}/restore/`);
         return response.data;
     },
     createSpool: async (spoolData: any) => {
@@ -195,6 +231,19 @@ export const api = {
     },
     managePrintJobSpools: async (id: number, data: { action: 'add' | 'remove' | 'update_weight'; spool_id?: number; item_id?: number; material_used_g?: number }) => {
         const response = await client.post<{ status: string; job: PrintJob }>(`/print-jobs/${id}/manage_spools/`, data);
+        return response.data;
+    },
+    // Replaces a print's filament list with the one edited in the details dialog
+    savePrintJobSpools: async (id: number, spools: { item_id: number; spool_id: number | null; material_used_g: number }[]) => {
+        const response = await client.post<{ status: string; job: PrintJob }>(`/print-jobs/${id}/manage_spools/`, { action: 'sync', spools });
+        return response.data;
+    },
+    getUnassignedFilament: async () => {
+        const response = await client.get<UnassignedFilament[]>('/print-job-spools/unassigned/');
+        return response.data;
+    },
+    assignFilament: async (data: { material: string; color: string; spool: number; job_ids?: number[] }) => {
+        const response = await client.post<{ updated: number }>('/print-job-spools/bulk_assign/', data);
         return response.data;
     },
     getEstimates: async () => {

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/endpoints';
-import type { PrintJob } from '../api/endpoints';
+import type { PrintJob, Spool, UnassignedFilament } from '../api/endpoints';
 import { Clock, CheckCircle, Plus, Trash2 } from 'lucide-react';
 import AddCreationModal from '../components/AddCreationModal';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
 import CreationDetailsModal from '../components/CreationDetailsModal';
+import UnassignedFilamentPanel from '../components/UnassignedFilamentPanel';
 import { Card } from "@/components/ui/card";
 
 interface CreationCardProps {
@@ -13,20 +14,27 @@ interface CreationCardProps {
     duration: string;
     time: string;
     cost?: number;
+    needsSpool?: boolean;
+    thumbnail?: string | null;
     onDelete: (id: number) => void;
     onClick: () => void;
 }
 
-const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, cost, onDelete, onClick }) => (
+const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, cost, needsSpool, thumbnail, onDelete, onClick }) => (
     <Card onClick={onClick} className="group relative overflow-hidden rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer">
         <div className="aspect-[4/3] relative overflow-hidden bg-gray-50">
-            {/* Placeholder for actual image */}
+            {/* The slicer's preview, or the title's initial for prints without one */}
             <div className={`absolute inset-0 bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-gray-400 font-medium group-hover:scale-105 transition-transform duration-500`}>
-                {title[0]}
+                {thumbnail ? <img src={thumbnail} alt="" className="w-full h-full object-contain p-2" /> : title[0]}
             </div>
             <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-full text-xs font-bold text-gray-900 shadow-sm border border-gray-100">
                 {time}
             </div>
+            {needsSpool && (
+                <div className="absolute bottom-3 left-3 bg-amber-100/95 backdrop-blur-sm px-2 py-1 rounded-full text-xs font-bold text-amber-800 shadow-sm border border-amber-200">
+                    Needs spool
+                </div>
+            )}
 
             {/* Delete button appears on hover */}
             <button
@@ -58,6 +66,9 @@ const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, 
 
 const Creations: React.FC = () => {
     const [creations, setCreations] = useState<PrintJob[]>([]);
+    const [unassigned, setUnassigned] = useState<UnassignedFilament[]>([]);
+    const [spools, setSpools] = useState<Spool[]>([]);
+    const [needsSpoolOnly, setNeedsSpoolOnly] = useState(false);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -76,10 +87,11 @@ const Creations: React.FC = () => {
 
     const fetchCreations = async () => {
         try {
-            const jobs = await api.getPrintJobs();
+            const [jobs, unassignedFilament] = await Promise.all([api.getPrintJobs(), api.getUnassignedFilament()]);
             // Filter for successful jobs to show in the gallery
             const successfulJobs = jobs.filter((job: PrintJob) => job.status === 'success');
             setCreations(successfulJobs);
+            setUnassigned(unassignedFilament);
         } catch (error) {
             console.error("Failed to load creations", error);
         } finally {
@@ -89,6 +101,7 @@ const Creations: React.FC = () => {
 
     useEffect(() => {
         fetchCreations();
+        api.getSpools().then(setSpools).catch(console.error);
     }, []);
 
     const handleDeleteClick = (id: number) => {
@@ -116,6 +129,14 @@ const Creations: React.FC = () => {
 
     if (loading) return <div className="p-12 text-center text-gray-400">Loading gallery...</div>;
 
+    const needingSpool = creations.filter(job => job.needs_spool);
+    const showNeedsSpoolOnly = needsSpoolOnly && needingSpool.length > 0;
+    const shownCreations = showNeedsSpoolOnly ? needingSpool : creations;
+    const filters = [
+        { label: `All (${creations.length})`, active: !showNeedsSpoolOnly, onClick: () => setNeedsSpoolOnly(false) },
+        { label: `Needs spool (${needingSpool.length})`, active: showNeedsSpoolOnly, onClick: () => setNeedsSpoolOnly(true) },
+    ];
+
     return (
         <div className="space-y-8">
             {/* Header */}
@@ -124,9 +145,31 @@ const Creations: React.FC = () => {
                 <p className="text-gray-500 mt-1">A gallery of your prints.</p>
             </div>
 
+            {unassigned.length > 0 && (
+                <UnassignedFilamentPanel groups={unassigned} spools={spools} onAssigned={fetchCreations} />
+            )}
+
+            {/* Filter */}
+            {needingSpool.length > 0 && (
+                <div className="flex space-x-1 border-b border-gray-100 pb-1">
+                    {filters.map(tab => (
+                        <button
+                            key={tab.label}
+                            onClick={tab.onClick}
+                            className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors cursor-pointer ${tab.active
+                                ? 'text-blue-600 bg-blue-50/50 border-b-2 border-blue-600'
+                                : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'
+                                }`}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
+                </div>
+            )}
+
             {/* Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-                {creations.length > 0 ? creations.map(job => (
+                {shownCreations.length > 0 ? shownCreations.map(job => (
                     <CreationCard
                         key={job.id}
                         id={job.id}
@@ -134,6 +177,8 @@ const Creations: React.FC = () => {
                         duration={`${Math.round((job.duration_seconds || 0) / 60)}m`}
                         time={new Date(job.started_at).toLocaleDateString()}
                         cost={job.cost?.total_cost}
+                        needsSpool={job.needs_spool}
+                        thumbnail={job.thumbnail}
                         onDelete={handleDeleteClick}
                         onClick={() => handleCardClick(job)}
                     />

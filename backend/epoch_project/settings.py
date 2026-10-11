@@ -125,6 +125,12 @@ STATICFILES_DIRS = [FRONTEND_DIST] if FRONTEND_DIST.exists() else []
 MEDIA_URL = "media/"
 MEDIA_ROOT = DATA_DIR / "media"
 
+# Media links are signed, so only people the API gave one to can open a file
+STORAGES = {
+    "default": {"BACKEND": "portfolio.media.SignedMediaStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
 ]

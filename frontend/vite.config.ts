@@ -12,9 +12,11 @@ export default defineConfig(({ command }) => ({
     },
   },
   server: {
-    // Same-origin /api in the browser; Vite forwards it to Django in dev.
+    // Same-origin /api and /media (uploaded and imported pictures) in the
+    // browser; Vite forwards them to Django in dev.
     proxy: {
       "/api": "http://127.0.0.1:8000",
+      "/media": "http://127.0.0.1:8000",
     },
   },
   // In the Docker build, Django's collectstatic serves this build's assets

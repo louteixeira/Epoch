@@ -24,6 +24,7 @@ dependencies = [
     { name = "manifold3d" },
     { name = "numpy" },
     { name = "pillow" },
+    { name = "py-gcode-metadata" },
     { name = "python-dotenv" },
     { name = "requests" },
     { name = "whitenoise" },
@@ -47,6 +48,7 @@ requires-dist = [
     { name = "manifold3d", specifier = ">=3.5.4" },
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "pillow", specifier = ">=12.1.0" },
+    { name = "py-gcode-metadata", specifier = "==0.2.0" },
     { name = "python-dotenv", specifier = ">=1.2.1" },
     { name = "requests", specifier = ">=2.34.2" },
     { name = "whitenoise", specifier = ">=6.11.0" },
@@ -436,6 +438,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/f9/e2/3e91f31a7d2b083fe6ef3fa267035b518369d9511ffab804f839851d2779/pluggy-1.6.0.tar.gz", hash = "sha256:7dcc130b76258d33b90f61b658791dede3486c3e6bfb003ee5c9bfb396dd22f3", size = 69412, upload-time = "2025-05-15T12:30:07.975Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/54/20/4d324d65cc6d9205fabedc306948156824eb9f0ee1633355a8f7ec5c66bf/pluggy-1.6.0-py3-none-any.whl", hash = "sha256:e920276dd6813095e9377c0bc5566d94c932c33b27a3e3945d8389c374dd4746", size = 20538, upload-time = "2025-05-15T12:30:06.134Z" },
+]
+
+[[package]]
+name = "py-gcode-metadata"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/42/68/89e7585f3fecaa382dee3b33fbb8a3d5638cb1da0fc1baf8a950573bea01/py_gcode_metadata-0.2.0.tar.gz", hash = "sha256:38f23d402fb549eeb9cf68e38f2bdfd7989db4a01079ef05e9e4c0bf9f82d1fd", size = 1474980, upload-time = "2024-05-22T12:10:52.169Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/11/ca/cc4e2676d8c98f5ee79775e505d97a714211898cba05ba12ec8b18a2edd4/py_gcode_metadata-0.2.0-py3-none-any.whl", hash = "sha256:f10503319d335a876ed2bc788b6095e4bae12ce6210e9434e1be37531a82fa26", size = 32271, upload-time = "2024-05-22T12:10:49.509Z" },
 ]
 
 [[package]]

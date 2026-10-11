@@ -55,16 +55,47 @@ class Printer(models.Model):
         return f"{self.name} ({self.brand} {self.model})"
 
 
+class PrinterSlot(models.Model):
+    """
+    A filament slot on a printer (one position of its multi-filament unit) and
+    the spool loaded in it.
+    """
+
+    printer = models.ForeignKey(Printer, on_delete=models.CASCADE, related_name="slots")
+
+    code = models.CharField(max_length=20, help_text="Slot as the printer names it, e.g. T1A")
+
+    spool = models.ForeignKey(
+        "Spool", on_delete=models.SET_NULL, null=True, blank=True, related_name="printer_slots"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["printer", "code"], name="unique_slot_per_printer"),
+        ]
+
+    def __str__(self):
+        return f"{self.printer.name} {self.code}"
+
+
 class SpoolQuerySet(models.QuerySet):
-    def best_match(self, material, color_hex):
+    def active(self):
+        return self.filter(archived_at__isnull=True)
+
+    def best_match(self, material, color_hex, printer=None):
         """
         The spool matching a slicer's filament: same material, and the exact
-        colour or else the closest one that's still visibly similar.
+        colour or else the closest one that's still visibly similar. Spools
+        loaded in the printer's filament slots are tried before the rest of the inventory.
         """
         if not material or not color_hex:
             return None
-        candidates = self.filter(material__iexact=material)
-        exact = candidates.filter(color_hex__iexact=color_hex).first()
+        candidates = self.active().filter(material__iexact=material)
+        loaded = candidates.filter(printer_slots__printer=printer) if printer else candidates.none()
+        return loaded._closest_color(color_hex) or candidates._closest_color(color_hex)
+
+    def _closest_color(self, color_hex):
+        exact = self.filter(color_hex__iexact=color_hex).first()
         if exact:
             return exact
 
@@ -72,7 +103,7 @@ class SpoolQuerySet(models.QuerySet):
         if not target:
             return None
         best, best_dist = None, COLOR_MATCH_THRESHOLD
-        for spool in candidates:
+        for spool in self:
             rgb = parse_hex_color(spool.color_hex)
             if rgb and (dist := color_distance(target, rgb)) < best_dist:
                 best, best_dist = spool, dist
@@ -101,6 +132,17 @@ class Spool(models.Model):
     price = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True, help_text="Price paid for the spool in EUR"
     )
+
+    archived_at = models.DateTimeField(
+        null=True, blank=True, help_text="Set when a spool with print history is removed from the inventory"
+    )
+
+    def archive(self):
+        """Takes the spool out of the inventory and off the printers; its print history stays."""
+        self.archived_at = timezone.now()
+        self.save(update_fields=["archived_at"])
+        self.mounted_printers.update(mounted_spool=None)
+        self.printer_slots.update(spool=None)
 
     @property
     def remaining_weight_grams(self):
@@ -211,6 +253,14 @@ class PrintJob(models.Model):
 
     ended_at = models.DateTimeField(null=True, blank=True)
 
+    thumbnail = models.ImageField(
+        upload_to="print_thumbnails", blank=True, help_text="The slicer's preview picture from the G-code"
+    )
+
+    @property
+    def thumbnail_url(self):
+        return self.thumbnail.url if self.thumbnail else None
+
     class Meta:
         constraints = [
             # Each Moonraker numbers its own jobs, so IDs repeat across printers
@@ -219,29 +269,50 @@ class PrintJob(models.Model):
             ),
         ]
 
+    @property
+    def needs_spool(self):
+        """Some of the print's filament isn't tied to a spool."""
+        items = self.spool_items.all()
+        return not items or any(item.spool_id is None for item in items)
+
     def __str__(self):
         return f"{self.filename}"
 
 
 class PrintJobSpool(models.Model):
     """
-    Through model linking a PrintJob to one or more Spools with specific material usage.
+    One filament of a PrintJob: how much was used and which Spool it came from.
+    The spool is empty while the slicer's filament hasn't been matched to one.
     """
+
+    class Source(models.TextChoices):
+        AUTO = "AUTO", "Matched from the G-code"
+        MANUAL = "MANUAL", "Chosen by the user"
 
     print_job = models.ForeignKey(
         PrintJob, on_delete=models.CASCADE, related_name="spool_items"
     )
 
+    # Spools with print history are archived, never deleted
     spool = models.ForeignKey(
-        Spool, on_delete=models.CASCADE, related_name="print_job_items"
+        Spool, on_delete=models.PROTECT, null=True, blank=True, related_name="print_job_items"
     )
+
+    source = models.CharField(
+        max_length=10, choices=Source.choices, default=Source.MANUAL,
+        help_text="Syncing only replaces links it made itself"
+    )
+
+    slicer_material = models.CharField(max_length=20, blank=True, default="", help_text="Filament type in the G-code")
+
+    slicer_color = models.CharField(max_length=7, blank=True, default="", help_text="Filament colour in the G-code")
 
     material_used_g = models.IntegerField(
         default=0, help_text="Material used from this specific spool in grams"
     )
 
     def __str__(self):
-        return f"{self.print_job.filename} - {self.spool} ({self.material_used_g}g)"
+        return f"{self.print_job.filename} - {self.spool or 'no spool'} ({self.material_used_g}g)"
 
 
 class PrintJobArtifact(models.Model):

@@ -67,9 +67,13 @@ const TimelineItem = ({ job, isLast, isFirst, onJobClick }: { job: PrintJob; isL
                             w-full sm:w-24 h-24 sm:h-auto flex-shrink-0 flex items-center justify-center
                             ${statusBg}
                          `}>
-                            <span className={`text-2xl font-bold opacity-40 ${job.status === 'success' ? 'text-emerald-700' : 'text-rose-700'}`}>
-                                {job.print_name ? job.print_name[0] : '?'}
-                            </span>
+                            {job.thumbnail ? (
+                                <img src={job.thumbnail} alt="" className="w-full h-24 object-contain p-1.5" />
+                            ) : (
+                                <span className={`text-2xl font-bold opacity-40 ${job.status === 'success' ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                    {job.print_name ? job.print_name[0] : '?'}
+                                </span>
+                            )}
                         </div>
 
                         {/* Details */}

@@ -2,17 +2,23 @@
 Reads the print estimates slicers write into their output files: the
 `; key = value` G-code comments of Creality Print (shared by OrcaSlicer and
 PrusaSlicer, which it descends from) and the slice info inside sliced 3MF
-projects. Only formats checked against real files are read; other slicers'
-G-code is turned away rather than guessed at. Nothing here touches the database.
+projects. The G-code comments and preview pictures are read by Prusa's
+gcode-metadata library. Only formats checked against real files are read; other
+slicers' G-code is turned away rather than guessed at. Nothing here touches the
+database.
 
 A parsed file is a list of plates:
     {"index": 1, "print_time_seconds": 3046,
      "filaments": [{"slot": 1, "type": "PLA", "color": "#FFFFFF", "grams": 13.37}]}
 Slots are the slicer's 1-based filament numbers, shared by every plate of a project.
 """
+import base64
 import re
 import zipfile
 import xml.etree.ElementTree as ET
+
+from gcode_metadata import FDMMetaData, estimated_to_seconds, get_preview
+from gcode_metadata.metadata import MMUAttribute, get_mmu_name, same_or_nothing
 
 from . import threemf
 
@@ -64,15 +70,6 @@ def normalize_color(value):
     return f"#{value.upper()}" if parse_hex_color(value) else None
 
 
-def parse_duration(text):
-    """'1d 2h 3m 4s' -> 93784. Returns None when nothing parses."""
-    units = {"d": 86400, "h": 3600, "m": 60, "s": 1}
-    parts = re.findall(r"(\d+(?:\.\d+)?)\s*([dhms])(?![a-z])", text)
-    if not parts:
-        return None
-    return int(round(sum(float(n) * units[u] for n, u in parts)))
-
-
 def _split(value):
     """A slicer's per-filament list: 'PLA;PETG' in G-code comments, a JSON list in project settings."""
     if not value:
@@ -97,30 +94,80 @@ def nth(values, i):
     return values[i] if 0 <= i < len(values) and values[i] else None
 
 
+FILAMENT_TYPE = "filament_type"
+FILAMENT_COLOUR = "filament_colour"
+
+
 def filament_settings(config):
-    """(types, colours, densities) for each filament slot, from G-code comments
-    or a project's settings."""
+    """(types, colours, densities) for each filament slot of a project's settings."""
     return (
-        _split(config.get("filament_type")),
-        [normalize_color(c) for c in _split(config.get("filament_colour"))],
+        _split(config.get(FILAMENT_TYPE)),
+        [normalize_color(c) for c in _split(config.get(FILAMENT_COLOUR))],
         _floats(config.get("filament_density")),
     )
+
+
+class SlicerComments(FDMMetaData):
+    """The library's reader for a G-code's comments and preview pictures, taught
+    the one key it leaves out: each filament's colour."""
+
+    MMUAttrs = {**FDMMetaData.MMUAttrs, FILAMENT_COLOUR: MMUAttribute(";", str, same_or_nothing)}
+    Attrs = {**FDMMetaData.Attrs, FILAMENT_COLOUR: str, get_mmu_name(FILAMENT_COLOUR): list}
+
+    def __init__(self, text):
+        super().__init__("")
+        data = text.replace("\r\n", "\n").encode()
+        try:
+            self.load_from_chunk(data, len(data))
+        except AssertionError:
+            # Raised for a preview that isn't the length it declares; what was read up to there is kept
+            pass
+
+    def per_filament(self, key):
+        """A key's values, one per filament. The library files several values
+        under their own name and a lone one under the key itself."""
+        return self.data.get(get_mmu_name(key)) or ([self.data[key]] if key in self.data else [])
 
 
 def parse_gcode_metadata(text):
     """Reads one plate's estimate from G-code comments. Fields the slicer
     didn't write come back as None (time) or are left out (filaments)."""
-    config = dict(re.findall(r"^;[ \t]*([^=\n]+?)[ \t]*=[ \t]*(.*?)[ \t]*$", text, re.MULTILINE))
-    types, colors, _ = filament_settings(config)
-    grams = _floats(config.get("filament used [g]"))
+    comments = SlicerComments(text)
+    types = comments.per_filament(FILAMENT_TYPE)
+    colors = [normalize_color(color) for color in comments.per_filament(FILAMENT_COLOUR)]
 
     # Projects list every loaded filament, including ones this plate never uses
     filaments = [
         {"slot": i + 1, "type": nth(types, i), "color": nth(colors, i), "grams": round(g, 2)}
-        for i, g in enumerate(grams) if g > 0
+        for i, g in enumerate(comments.per_filament("filament used [g]")) if g > 0
     ]
-    seconds = parse_duration(config.get("estimated printing time (normal mode)", ""))
+    seconds = estimated_to_seconds(comments.data.get("estimated printing time (normal mode)", ""))
     return {"print_time_seconds": seconds, "filaments": filaments}
+
+
+def parse_thumbnail(text):
+    """The largest PNG preview picture in a G-code header, as bytes; None without one."""
+    previews = {size: image for size, image in SlicerComments(text).thumbnails.items() if size.endswith("_PNG")}
+    largest = get_preview(previews)
+    try:
+        return base64.b64decode(previews[largest.to_thumbnail_info()]) if largest else None
+    except ValueError:
+        return None
+
+
+# Creality Print names its output <model file>_<material>_<print time>.gcode,
+# and the parts of a project obj_<n>_<part>
+PRINT_SUFFIX = re.compile(r"_[^_]+_(?:\d+[dhms])+$")
+PART_PREFIX = re.compile(r"^obj_\d+_")
+MODEL_EXTENSION = re.compile(r"\.(?:stl|step|stp|3mf|obj)(?=$|[._])", re.IGNORECASE)
+
+
+def title_from_filename(filename):
+    """'Ditto+Body+-+violet.stl_PLA_2h32m32s.gcode' -> 'Ditto Body - violet'."""
+    name = filename.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    name = PART_PREFIX.sub("", PRINT_SUFFIX.sub("", name))
+    name = re.sub(r"[+_\s]+", " ", MODEL_EXTENSION.sub("", name)).strip()
+    return name[:1].upper() + name[1:] if name else filename
 
 
 def has_estimate(plate):
