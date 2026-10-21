@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api/endpoints';
-import type { PrintJob, Spool, UnassignedFilament } from '../api/endpoints';
+import type { PrintJob, PrintJobSummary } from '../api/endpoints';
 import { Clock, CheckCircle, Plus, Trash2 } from 'lucide-react';
 import AddCreationModal from '../components/AddCreationModal';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
 import CreationDetailsModal from '../components/CreationDetailsModal';
-import UnassignedFilamentPanel from '../components/UnassignedFilamentPanel';
+import Pager from '../components/Pager';
+import { useFittedPageSize } from '../hooks/useFittedPageSize';
+import { revealTop } from '@/lib/utils';
+import { usePagedPrintJobs } from '../hooks/usePagedPrintJobs';
 import { Card } from "@/components/ui/card";
 
 interface CreationCardProps {
@@ -64,13 +67,36 @@ const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, 
     </Card>
 );
 
+// Height of a card below its 4:3 picture
+const CARD_TEXT_HEIGHT = 138;
+
+// As many cards as fill the rows that go in a height, leaving the last cell for "New Creation"
+const fitGallery = (gallery: HTMLElement, height: number) => {
+    const grid = gallery.querySelector<HTMLElement>(':scope > .grid');
+    if (!grid) return 0;
+    // The filter tabs, when they're shown, sit between the top of the gallery and its grid
+    const tabsHeight = grid.getBoundingClientRect().top - gallery.getBoundingClientRect().top;
+    const style = getComputedStyle(grid);
+    const columns = style.gridTemplateColumns.split(' ');
+    const gap = parseFloat(style.rowGap) || 0;
+    const cardHeight = parseFloat(columns[0]) * 0.75 + CARD_TEXT_HEIGHT;
+    const rows = Math.floor((height - tabsHeight + gap) / (cardHeight + gap));
+    return rows * columns.length - 1;
+};
+
 const Creations: React.FC = () => {
-    const [creations, setCreations] = useState<PrintJob[]>([]);
-    const [unassigned, setUnassigned] = useState<UnassignedFilament[]>([]);
-    const [spools, setSpools] = useState<Spool[]>([]);
     const [needsSpoolOnly, setNeedsSpoolOnly] = useState(false);
-    const [loading, setLoading] = useState(true);
+    const [summary, setSummary] = useState<PrintJobSummary | null>(null);
+    const [summaryLoaded, setSummaryLoaded] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
+
+    // The gallery shows one page of successful prints, sized to the screen
+    const gallery = useRef<HTMLDivElement>(null);
+    const needingSpool = summary?.successful_needing_spool ?? 0;
+    const showNeedsSpoolOnly = needsSpoolOnly && needingSpool > 0;
+    // Measured once it's known whether the filter tabs are shown above the grid
+    const fitted = useFittedPageSize(gallery, fitGallery, summaryLoaded ? needingSpool > 0 : undefined);
+    const creations = usePagedPrintJobs(fitted?.count ?? null, 'SUCCESS', showNeedsSpoolOnly);
 
     const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -85,24 +111,27 @@ const Creations: React.FC = () => {
         setIsDetailsModalOpen(true);
     };
 
-    const fetchCreations = async () => {
+    // The counts on the filter tabs
+    const fetchSummary = async () => {
         try {
-            const [jobs, unassignedFilament] = await Promise.all([api.getPrintJobs(), api.getUnassignedFilament()]);
-            // Filter for successful jobs to show in the gallery
-            const successfulJobs = jobs.filter((job: PrintJob) => job.status === 'success');
-            setCreations(successfulJobs);
-            setUnassigned(unassignedFilament);
+            setSummary(await api.getPrintJobSummary());
         } catch (error) {
             console.error("Failed to load creations", error);
         } finally {
-            setLoading(false);
+            setSummaryLoaded(true);
         }
     };
 
+    const fetchCreations = () => Promise.all([creations.reload(), fetchSummary()]);
+
     useEffect(() => {
-        fetchCreations();
-        api.getSpools().then(setSpools).catch(console.error);
+        fetchSummary();
     }, []);
+
+    const goToPage = async (target: number) => {
+        await creations.goToPage(target);
+        revealTop(gallery.current);
+    };
 
     const handleDeleteClick = (id: number) => {
         setDeleteTargetId(id);
@@ -127,14 +156,9 @@ const Creations: React.FC = () => {
         }
     };
 
-    if (loading) return <div className="p-12 text-center text-gray-400">Loading gallery...</div>;
-
-    const needingSpool = creations.filter(job => job.needs_spool);
-    const showNeedsSpoolOnly = needsSpoolOnly && needingSpool.length > 0;
-    const shownCreations = showNeedsSpoolOnly ? needingSpool : creations;
     const filters = [
-        { label: `All (${creations.length})`, active: !showNeedsSpoolOnly, onClick: () => setNeedsSpoolOnly(false) },
-        { label: `Needs spool (${needingSpool.length})`, active: showNeedsSpoolOnly, onClick: () => setNeedsSpoolOnly(true) },
+        { label: `All (${summary?.successful_jobs ?? 0})`, active: !showNeedsSpoolOnly, onClick: () => setNeedsSpoolOnly(false) },
+        { label: `Needs spool (${needingSpool})`, active: showNeedsSpoolOnly, onClick: () => setNeedsSpoolOnly(true) },
     ];
 
     return (
@@ -145,63 +169,65 @@ const Creations: React.FC = () => {
                 <p className="text-gray-500 mt-1">A gallery of your prints.</p>
             </div>
 
-            {unassigned.length > 0 && (
-                <UnassignedFilamentPanel groups={unassigned} spools={spools} onAssigned={fetchCreations} />
-            )}
-
-            {/* Filter */}
-            {needingSpool.length > 0 && (
-                <div className="flex space-x-1 border-b border-gray-100 pb-1">
-                    {filters.map(tab => (
-                        <button
-                            key={tab.label}
-                            onClick={tab.onClick}
-                            className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors cursor-pointer ${tab.active
-                                ? 'text-blue-600 bg-blue-50/50 border-b-2 border-blue-600'
-                                : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'
-                                }`}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
-                </div>
-            )}
-
-            {/* Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-                {shownCreations.length > 0 ? shownCreations.map(job => (
-                    <CreationCard
-                        key={job.id}
-                        id={job.id}
-                        title={job.print_name || 'Untitled Print'}
-                        duration={`${Math.round((job.duration_seconds || 0) / 60)}m`}
-                        time={new Date(job.started_at).toLocaleDateString()}
-                        cost={job.cost?.total_cost}
-                        needsSpool={job.needs_spool}
-                        thumbnail={job.thumbnail}
-                        onDelete={handleDeleteClick}
-                        onClick={() => handleCardClick(job)}
-                    />
-                )) : (
-                    <div className="col-span-full py-16 text-center bg-gray-50 rounded-3xl border border-dashed border-gray-200">
-                        <div className="max-w-md mx-auto">
-                            <h3 className="text-lg font-medium text-gray-900">No creations yet</h3>
-                            <p className="text-gray-500 mt-1">Add your first creation to start your gallery.</p>
-                        </div>
+            <div ref={gallery} className="space-y-8 scroll-mt-8" style={{ minHeight: fitted?.height }}>
+                {/* Filter */}
+                {needingSpool > 0 && (
+                    <div className="flex space-x-1 border-b border-gray-100 pb-1">
+                        {filters.map(tab => (
+                            <button
+                                key={tab.label}
+                                onClick={tab.onClick}
+                                className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors cursor-pointer ${tab.active
+                                    ? 'text-blue-600 bg-blue-50/50 border-b-2 border-blue-600'
+                                    : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'
+                                    }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
                     </div>
                 )}
 
-                {/* Add New Ghost Card */}
-                <button
-                    onClick={() => setIsModalOpen(true)}
-                    className="group flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-200 hover:border-blue-400 hover:bg-blue-50/30 transition-all h-full min-h-[160px] cursor-pointer"
-                >
-                    <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mb-3 group-hover:bg-blue-100 transition-all">
-                        <Plus className="text-gray-400 group-hover:text-blue-600" size={20} />
-                    </div>
-                    <span className="text-sm font-bold text-gray-400 group-hover:text-blue-600">New Creation</span>
-                </button>
+                {/* Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+                    {!creations.loaded ? (
+                        <div className="col-span-full p-12 text-center text-gray-400">Loading gallery...</div>
+                    ) : creations.jobs.length > 0 ? creations.jobs.map(job => (
+                        <CreationCard
+                            key={job.id}
+                            id={job.id}
+                            title={job.print_name || 'Untitled Print'}
+                            duration={`${Math.round((job.duration_seconds || 0) / 60)}m`}
+                            time={new Date(job.started_at).toLocaleDateString()}
+                            cost={job.cost?.total_cost}
+                            needsSpool={job.needs_spool}
+                            thumbnail={job.thumbnail}
+                            onDelete={handleDeleteClick}
+                            onClick={() => handleCardClick(job)}
+                        />
+                    )) : (
+                        <div className="col-span-full py-16 text-center bg-gray-50 rounded-3xl border border-dashed border-gray-200">
+                            <div className="max-w-md mx-auto">
+                                <h3 className="text-lg font-medium text-gray-900">No creations yet</h3>
+                                <p className="text-gray-500 mt-1">Add your first creation to start your gallery.</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Add New Ghost Card */}
+                    <button
+                        onClick={() => setIsModalOpen(true)}
+                        className="group flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-200 hover:border-blue-400 hover:bg-blue-50/30 transition-all h-full min-h-[160px] cursor-pointer"
+                    >
+                        <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mb-3 group-hover:bg-blue-100 transition-all">
+                            <Plus className="text-gray-400 group-hover:text-blue-600" size={20} />
+                        </div>
+                        <span className="text-sm font-bold text-gray-400 group-hover:text-blue-600">New Creation</span>
+                    </button>
+                </div>
             </div>
+
+            <Pager page={creations.page} totalPages={creations.totalPages} disabled={creations.loading} onChange={goToPage} />
 
             <AddCreationModal
                 isOpen={isModalOpen}

@@ -19,6 +19,15 @@ TWO_COLOR_GCODE = """\
 ; filament_type = PLA;PETG
 """
 
+# The same two filaments with their lengths, as slicers write them: 12 g and 3 g over 5 m
+MEASURABLE_GCODE = """\
+; filament used [mm] = 4000.00, 1000.00
+; filament used [g] = 12.00, 3.00
+; estimated printing time (normal mode) = 1h 0m 0s
+; filament_colour = #FFFFFF;#FF8000
+; filament_type = PLA;PETG
+"""
+
 # Slicer placeholder colour: no spool looks like it
 GREEN_GCODE = """\
 ; filament used [g] = 36.20
@@ -49,28 +58,32 @@ BOX = {
 }
 
 
-def history_job(job_id, filename, size):
+def history_job(job_id, filename, size, filament_used):
     return {
         "job_id": job_id,
         "filename": filename,
         "start_time": 1_700_000_000,
         "end_time": 1_700_003_600,
         "print_duration": 3600,
-        "filament_used": 0,
+        "filament_used": filament_used,
         "status": "completed",
         "metadata": {"size": size},
     }
 
 
-def moonraker(gcodes=None, box=None):
+def moonraker(gcodes=None, box=None, filament_used=0):
     """Stand-in for a printer's Moonraker: its history and G-code files
-    ({filename: text}), and the Creality CFS it reports."""
+    ({filename: text}), the Creality CFS it reports, and the length of filament
+    in mm it measured for each print."""
     gcodes = gcodes or {}
 
     def get(url, **kwargs):
         response = MagicMock(status_code=200, text="")
         if "/server/history/list" in url:
-            jobs = [history_job(f"{i:06}", name, len(text)) for i, (name, text) in enumerate(gcodes.items(), start=1)]
+            jobs = [
+                history_job(f"{i:06}", name, len(text), filament_used)
+                for i, (name, text) in enumerate(gcodes.items(), start=1)
+            ]
             response.json.return_value = {"result": {"jobs": jobs}}
         elif "/server/files/metadata" in url:
             response.json.return_value = {"result": {"size": len(gcodes[kwargs["params"]["filename"]])}}
@@ -93,8 +106,8 @@ class SpoolTestCase(APITestCase):
         self.white = Spool.objects.create(material="PLA", color_hex="#FFFFFF", color_name="White", price=20)
         self.violet = Spool.objects.create(material="PLA", color_hex="#7C3AED", color_name="Violet", price=20)
 
-    def sync(self, gcodes):
-        with moonraker(gcodes):
+    def sync(self, gcodes, filament_used=0):
+        with moonraker(gcodes, filament_used=filament_used):
             response = self.client.post(f"/api/printers/{self.printer.id}/sync_history/")
         self.assertEqual(response.status_code, 200, response.data)
         return response.data
@@ -164,7 +177,7 @@ class SyncSpoolTests(SpoolTestCase):
         data = self.sync({"duck.gcode": TWO_COLOR_GCODE})
 
         job = PrintJob.objects.get()
-        self.assertEqual(self.links(job), [(self.white.id, 13, AUTO), (None, 2, AUTO)])
+        self.assertEqual(self.links(job), [(self.white.id, 12.9, AUTO), (None, 1.6, AUTO)])
         orange = job.spool_items.get(spool=None)
         self.assertEqual((orange.slicer_material, orange.slicer_color), ("PETG", "#FF8000"))
         self.assertEqual(data["unassigned_count"], 1)
@@ -175,7 +188,7 @@ class SyncSpoolTests(SpoolTestCase):
         self.assertTrue(serialized["needs_spool"])
         self.assertEqual(serialized["spools"][1]["spool_name"], None)
         self.assertEqual(serialized["cost"]["filament_cost"], 0.26)
-        self.assertEqual(self.white.used_weight_grams, 13)
+        self.assertEqual(self.white.used_weight_grams, 12.9)
 
     def test_fully_matched_print_needs_no_spool(self):
         data = self.sync({"benchy.gcode": TWO_COLOR_GCODE.replace("#FF8000", "#FFFFFF").replace("PETG", "PLA")})
@@ -189,7 +202,7 @@ class SyncSpoolTests(SpoolTestCase):
 
         self.sync({"duck.gcode": TWO_COLOR_GCODE})
 
-        self.assertEqual(self.links(PrintJob.objects.get()), [(self.white.id, 13, AUTO), (orange.id, 2, AUTO)])
+        self.assertEqual(self.links(PrintJob.objects.get()), [(self.white.id, 12.9, AUTO), (orange.id, 1.6, AUTO)])
 
     def test_resync_keeps_manual_choices(self):
         self.sync({"ditto.gcode": GREEN_GCODE})
@@ -209,11 +222,56 @@ class SyncSpoolTests(SpoolTestCase):
         self.assertEqual(self.links(job), [(self.violet.id, 36, MANUAL)])
         self.assertEqual(job.spool_items.get().slicer_color, "#56DF3D")
 
+    def test_weights_follow_what_the_printer_measured(self):
+        # The printer pushed 5.5 m where the slicer expected 5 m
+        self.sync({"duck.gcode": MEASURABLE_GCODE}, filament_used=5500)
+
+        job = PrintJob.objects.get()
+        self.assertEqual(self.links(job), [(self.white.id, 13.2, AUTO), (None, 3.3, AUTO)])
+        # The print's total is what its filament adds up to
+        self.assertEqual((job.material_used_g, job.filament_used_mm), (16.5, 5500))
+
+    def test_a_cancelled_print_only_counts_what_was_printed(self):
+        self.sync({"duck.gcode": MEASURABLE_GCODE}, filament_used=500)
+        job = PrintJob.objects.get()
+        self.assertEqual(self.links(job), [(self.white.id, 1.2, AUTO), (None, 0.3, AUTO)])
+        self.assertEqual(job.material_used_g, 1.5)
+
+    def test_without_a_measurement_the_slicer_estimate_stands(self):
+        self.sync({"duck.gcode": MEASURABLE_GCODE})
+        job = PrintJob.objects.get()
+        self.assertEqual(self.links(job), [(self.white.id, 12, AUTO), (None, 3, AUTO)])
+        self.assertEqual(job.material_used_g, 15)
+
+    def test_a_print_without_readable_gcode_gets_the_measured_weight(self):
+        self.sync({"duck.gcode": "G1 X10 Y10\n"}, filament_used=1000)
+        job = PrintJob.objects.get()
+        self.assertEqual((self.links(job), job.material_used_g), ([], 3.0))
+
+    def test_filament_the_user_assigned_keeps_its_weight_and_total(self):
+        self.sync({"duck.gcode": MEASURABLE_GCODE}, filament_used=5500)
+        job = PrintJob.objects.get()
+        white, orange = job.spool_items.order_by("id")
+        self.client.post(
+            f"/api/print-jobs/{job.id}/manage_spools/",
+            {"action": "sync", "spools": [
+                {"item_id": white.id, "spool_id": self.white.id, "material_used_g": 13.25},
+                {"item_id": orange.id, "spool_id": self.violet.id, "material_used_g": 3.3},
+            ]},
+            format="json",
+        )
+
+        self.sync({"duck.gcode": MEASURABLE_GCODE}, filament_used=6000)
+
+        job.refresh_from_db()
+        self.assertEqual(self.links(job), [(self.white.id, 13.2, MANUAL), (self.violet.id, 3.3, MANUAL)])
+        self.assertEqual(job.material_used_g, 16.5)
+
     def test_single_unmatched_filament_uses_mounted_spool(self):
         self.printer.mounted_spool = self.violet
         self.printer.save()
         self.sync({"ditto.gcode": GREEN_GCODE})
-        self.assertEqual(self.links(PrintJob.objects.get()), [(self.violet.id, 36, AUTO)])
+        self.assertEqual(self.links(PrintJob.objects.get()), [(self.violet.id, 36.2, AUTO)])
 
     def test_loaded_spools_are_matched_first(self):
         # Two near-white PLA spools; the one loaded in the printer is the one that printed
@@ -240,19 +298,30 @@ class DetectSpoolTests(SpoolTestCase):
         response = self.detect(TWO_COLOR_GCODE)
 
         self.assertEqual(response.data["status"], "success")
-        self.assertIn("White PLA (13g)", response.data["message"])
-        self.assertIn("PETG #FF8000 (2g)", response.data["message"])
-        self.assertEqual(self.links(self.job), [(self.white.id, 13, AUTO), (None, 2, AUTO)])
+        self.assertIn("White PLA (12.9g)", response.data["message"])
+        self.assertIn("PETG #FF8000 (1.6g)", response.data["message"])
+        self.assertEqual(self.links(self.job), [(self.white.id, 12.9, AUTO), (None, 1.6, AUTO)])
+        self.assertEqual(response.data["job"]["material_used_g"], 14.5)
 
     def test_no_match_is_recorded_without_replacing_manual_choices(self):
         response = self.detect(GREEN_GCODE)
         self.assertEqual(response.data["status"], "error")
-        self.assertEqual(self.links(self.job), [(None, 36, AUTO)])
+        self.assertEqual(self.links(self.job), [(None, 36.2, AUTO)])
         self.assertEqual(response.data["job"]["spools"][0]["slicer_color"], "#56DF3D")
 
         self.job.spool_items.update(spool=self.violet, source=MANUAL)
         self.detect(GREEN_GCODE)
-        self.assertEqual(self.links(self.job), [(self.violet.id, 36, MANUAL)])
+        self.assertEqual(self.links(self.job), [(self.violet.id, 36.2, MANUAL)])
+
+    def test_a_scan_uses_the_length_the_printer_measured(self):
+        self.job.filament_used_mm = 5500
+        self.job.save()
+        with moonraker({"ditto.gcode": MEASURABLE_GCODE}):
+            self.client.post(f"/api/print-jobs/{self.job.id}/detect_spool/")
+
+        self.job.refresh_from_db()
+        self.assertEqual(self.links(self.job), [(self.white.id, 13.2, AUTO), (None, 3.3, AUTO)])
+        self.assertEqual(self.job.material_used_g, 16.5)
 
     def test_unreadable_gcode_is_an_error(self):
         response = self.detect("G1 X10 Y10\n")
@@ -279,6 +348,17 @@ class ManageSpoolsTests(SpoolTestCase):
         self.assertFalse(PrintJobSpool.objects.filter(id=removed.id).exists())
         self.assertEqual(response.data["job"]["material_used_g"], 35)
 
+    def test_removing_every_filament_keeps_the_total(self):
+        job = PrintJob.objects.create(title="Duck", filename="duck.gcode", printer=self.printer, material_used_g=3.5)
+        PrintJobSpool.objects.create(print_job=job, source=AUTO, material_used_g=3.5)
+
+        response = self.client.post(
+            f"/api/print-jobs/{job.id}/manage_spools/", {"action": "sync", "spools": []}, format="json"
+        )
+
+        # So the spool added next can take the whole print's weight
+        self.assertEqual((response.data["job"]["spools"], response.data["job"]["material_used_g"]), ([], 3.5))
+
     def test_the_creation_form_assigns_its_spool(self):
         response = self.client.post("/api/print-jobs/", {
             "print_name": "Vase", "filename": "vase.gcode", "printer": self.printer.id,
@@ -286,48 +366,6 @@ class ManageSpoolsTests(SpoolTestCase):
         }, format="json")
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(self.links(PrintJob.objects.get()), [(self.white.id, 50, MANUAL)])
-
-
-class BulkAssignTests(SpoolTestCase):
-    def setUp(self):
-        super().setUp()
-        self.sync({"ditto_body.gcode": GREEN_GCODE, "ditto_eyes.gcode": GREEN_GCODE, "duck.gcode": TWO_COLOR_GCODE})
-        self.body, self.eyes, self.duck = PrintJob.objects.order_by("moonraker_job_id")
-
-    def assign(self, **data):
-        response = self.client.post("/api/print-job-spools/bulk_assign/", data, format="json")
-        self.assertEqual(response.status_code, 200, response.data)
-        return response.data["updated"]
-
-    def test_unassigned_filament_is_grouped_by_what_the_gcode_said(self):
-        groups = self.client.get("/api/print-job-spools/unassigned/").data
-        self.assertEqual(
-            [(g["material"], g["color"], g["grams"], [job["id"] for job in g["jobs"]]) for g in groups],
-            [("PLA", "#56DF3D", 72, [self.body.id, self.eyes.id]), ("PETG", "#FF8000", 2, [self.duck.id])],
-        )
-
-    def test_assigns_a_spool_to_every_print_of_a_group(self):
-        self.assertEqual(self.assign(material="PLA", color="#56DF3D", spool=self.violet.id), 2)
-
-        self.assertEqual(self.links(self.body), [(self.violet.id, 36, MANUAL)])
-        self.assertEqual(self.links(self.eyes), [(self.violet.id, 36, MANUAL)])
-        # Other filaments, and spools that were already assigned, are left alone
-        self.assertEqual(self.links(self.duck), [(self.white.id, 13, AUTO), (None, 2, AUTO)])
-        self.assertEqual(len(self.client.get("/api/print-job-spools/unassigned/").data), 1)
-
-    def test_assigns_only_the_chosen_prints(self):
-        self.assertEqual(self.assign(material="PLA", color="#56DF3D", spool=self.violet.id, job_ids=[self.eyes.id]), 1)
-        self.assertEqual(self.links(self.body), [(None, 36, AUTO)])
-        self.assertEqual(self.links(self.eyes), [(self.violet.id, 36, MANUAL)])
-
-    def test_rejects_an_archived_spool(self):
-        self.violet.archive()
-        response = self.client.post(
-            "/api/print-job-spools/bulk_assign/",
-            {"material": "PLA", "color": "#56DF3D", "spool": self.violet.id},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 400)
 
 
 class ParseBoxTests(SimpleTestCase):

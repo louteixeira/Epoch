@@ -237,7 +237,8 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                                     name="material_used_g"
                                     value={formData.material_used_g}
                                     onChange={handleChange}
-                                    min="1"
+                                    min="0.1"
+                                    step="0.1"
                                     className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
                                     required
                                 />

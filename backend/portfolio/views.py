@@ -1,9 +1,11 @@
 import requests
 from datetime import datetime, timezone as dt_timezone
 from django.core.files.base import ContentFile
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework import mixins, viewsets, status
 from rest_framework.decorators import action
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 
@@ -20,7 +22,7 @@ from .gcode_meta import (
     parse_thumbnail,
     title_from_filename,
 )
-from .materials import DEFAULT_MATERIAL, MATERIALS, mm_to_grams
+from .materials import DEFAULT_MATERIAL, MATERIALS, mm_to_grams, round_grams
 from .models import Estimate, Printer, PrinterSlot, Print, PrintCategory, PrintJob, PrintJobArtifact, Spool, PrintJobSpool
 from .serializers import (
     EstimateSerializer,
@@ -129,11 +131,15 @@ def save_gcode_thumbnail(print_job, header_bytes):
         print_job.thumbnail.save(f"{print_job.id}.png", ContentFile(image))
 
 
-def detect_spool_from_gcode(printer, filename, file_size):
+def detect_spool_from_gcode(printer, filename, file_size, measured_mm=None):
     """
     Reads the G-code footer config block from Moonraker and matches each
     filament's type and colour to a Spool in our inventory. A filament nothing
     matches comes back without a spool, so its grams aren't lost.
+
+    The slicer only estimates the weights. With the length the printer really
+    pushed through (measured_mm), they are scaled to it: the printer says how
+    much was used, the slicer how that splits between the filaments.
     """
     if not file_size:
         return []
@@ -148,8 +154,14 @@ def detect_spool_from_gcode(printer, filename, file_size):
             "spool": Spool.objects.best_match(filament["type"], filament["color"], printer=printer),
             "material": filament["type"] or "",
             "color": filament["color"] or "",
-            "weight_g": int(round(filament["grams"])),
+            "weight_g": filament["grams"],
+            "length_mm": filament["mm"],
         })
+
+    slicer_mm = sum(item["length_mm"] for item in detected_items)
+    scale = measured_mm / slicer_mm if measured_mm and slicer_mm else 1
+    for item in detected_items:
+        item["weight_g"] = round_grams(item["weight_g"] * scale)
 
     # A single filament nothing matched is whatever is mounted on the printer
     if len(detected_items) == 1 and not detected_items[0]["spool"]:
@@ -165,12 +177,6 @@ def save_detected_spools(print_job, detected_items, overwrite=False):
     if not overwrite and print_job.spool_items.filter(source=PrintJobSpool.Source.MANUAL).exists():
         return
 
-    total_detected_weight = sum(item["weight_g"] for item in detected_items)
-    if total_detected_weight == 0 and print_job.material_used_g:
-        per_spool_weight = print_job.material_used_g // len(detected_items)
-        for item in detected_items:
-            item["weight_g"] = per_spool_weight
-
     print_job.spool_items.all().delete()
     for item in detected_items:
         PrintJobSpool.objects.create(
@@ -184,10 +190,10 @@ def save_detected_spools(print_job, detected_items, overwrite=False):
 
 
 def describe_filament(item):
-    """'White PLA (13g)' for a matched filament, 'PLA #56DF3D (36g)' for one without a spool."""
+    """'White PLA (12.9g)' for a matched filament, 'PLA #56DF3D (36.2g)' for one without a spool."""
     spool = item["spool"]
     name = f"{spool.color_name} {spool.material}" if spool else f"{item['material'] or 'Unknown'} {item['color']}".strip()
-    return f"{name} ({item['weight_g']}g)"
+    return f"{name} ({item['weight_g']:g}g)"
 
 
 
@@ -303,13 +309,8 @@ class PrinterViewSet(viewsets.ModelViewSet):
                 
                 # Try auto-detecting the spool from Gcode comments first
                 file_size = job.get("metadata", {}).get("size")
-                detected_items = detect_spool_from_gcode(printer, filename, file_size)
-                
-                material_used_g = 0
-                if filament_used_mm > 0:
-                    material_type = detected_items[0]["material"] if detected_items else (mounted_spool.material if mounted_spool else DEFAULT_MATERIAL)
-                    material_used_g = mm_to_grams(filament_used_mm, material=material_type)
-                
+                detected_items = detect_spool_from_gcode(printer, filename, file_size, filament_used_mm)
+
                 status_str = job.get("status", "completed")
                 if status_str == "completed":
                     outcome = "SUCCESS"
@@ -320,45 +321,22 @@ class PrinterViewSet(viewsets.ModelViewSet):
 
                 # 1. Prevent duplicates, but correct dates/details if they differ (self-correction)
                 existing_job = PrintJob.objects.filter(printer=printer, moonraker_job_id=job_id).first()
-                if not existing_job:
+                is_new = existing_job is None
+                if is_new:
                     existing_job = PrintJob.objects.create(
                         title=title,
                         filename=filename,
                         moonraker_job_id=job_id,
-                        outcome=outcome,
                         printer=printer,
-                        print_time_seconds=duration_seconds,
-                        material_used_g=material_used_g,
-                        started_at=started_at,
-                        ended_at=ended_at,
                         notes=f"Auto-imported from printer print history. (Original Job ID: {job_id})"
                     )
                     imported_count += 1
-                else:
-                    changed = False
-                    if existing_job.started_at != started_at:
-                        existing_job.started_at = started_at
-                        changed = True
-                    if existing_job.ended_at != ended_at:
-                        existing_job.ended_at = ended_at
-                        changed = True
-                    if existing_job.outcome != outcome:
-                        existing_job.outcome = outcome
-                        changed = True
-                    if existing_job.print_time_seconds != duration_seconds:
-                        existing_job.print_time_seconds = duration_seconds
-                        changed = True
-                    if existing_job.material_used_g != material_used_g:
-                        existing_job.material_used_g = material_used_g
-                        changed = True
-                    if changed:
-                        existing_job.save()
-                        updated_count += 1
 
                 if not existing_job.thumbnail:
                     save_gcode_thumbnail(existing_job, job.get("metadata", {}).get("gcode_start_byte"))
 
                 # Update PrintJobSpool items
+                measured_g = mm_to_grams(filament_used_mm, material=mounted_spool.material if mounted_spool else DEFAULT_MATERIAL)
                 if detected_items:
                     save_detected_spools(existing_job, detected_items)
                 elif mounted_spool and not existing_job.spool_items.exists():
@@ -366,10 +344,27 @@ class PrinterViewSet(viewsets.ModelViewSet):
                         print_job=existing_job,
                         spool=mounted_spool,
                         source=PrintJobSpool.Source.AUTO,
-                        material_used_g=material_used_g
+                        material_used_g=measured_g
                     )
 
-            unassigned_count = sum(job.needs_spool for job in printer.print_jobs.prefetch_related("spool_items"))
+                # A print's total is what its filament adds up to; with none recorded, what the printer measured
+                has_filament = existing_job.spool_items.exists()
+                details = {
+                    "started_at": started_at,
+                    "ended_at": ended_at,
+                    "outcome": outcome,
+                    "print_time_seconds": duration_seconds,
+                    "filament_used_mm": filament_used_mm,
+                    "material_used_g": existing_job.filament_total() if has_filament else measured_g,
+                }
+                changed = [field for field, value in details.items() if getattr(existing_job, field) != value]
+                if changed:
+                    for field in changed:
+                        setattr(existing_job, field, details[field])
+                    existing_job.save()
+                    updated_count += not is_new
+
+            unassigned_count = printer.print_jobs.needing_spool().count()
             message = f"Successfully synced history! Imported {imported_count} new print job(s) and updated {updated_count} existing job(s)."
             if unassigned_count:
                 message += f" {unassigned_count} print(s) have filament without a spool."
@@ -425,9 +420,68 @@ class PrintCategoryViewSet(viewsets.ModelViewSet):
     serializer_class = PrintCategorySerializer
 
 
+class PrintJobPagination(PageNumberPagination):
+    """Pages the print list, newest first, but only when asked with ?page=.
+    The pages ask for as many prints as fit their screen with ?page_size=."""
+
+    page_size = 6
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+    def paginate_queryset(self, queryset, request, view=None):
+        if self.page_query_param not in request.query_params:
+            return None
+        return super().paginate_queryset(queryset.order_by("-started_at", "-id"), request, view)
+
+    def get_page_number(self, request, paginator):
+        # A page past the end (after a delete, or a bigger page size) is the last one
+        number = super().get_page_number(request, paginator)
+        return min(int(number), paginator.num_pages) if str(number).isdecimal() else number
+
+    def get_paginated_response(self, data):
+        paginator = self.page.paginator
+        return Response({
+            "count": paginator.count,
+            "page": self.page.number,
+            "total_pages": paginator.num_pages,
+            "results": data,
+        })
+
+
 class PrintJobViewSet(viewsets.ModelViewSet):
     queryset = PrintJob.objects.all().order_by("ended_at")
     serializer_class = PrintJobSerializer
+    pagination_class = PrintJobPagination
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action != "list":
+            return queryset
+        # The gallery lists successful prints, or only those still missing a spool
+        if outcome := self.request.query_params.get("outcome"):
+            queryset = queryset.filter(outcome=outcome)
+        if self.request.query_params.get("needs_spool"):
+            queryset = queryset.needing_spool()
+        return queryset
+
+    @action(detail=False, methods=["get"])
+    def summary(self, request):
+        """Totals over every print, and the successful ones in order for the
+        usage chart: what the home page shows beside its one page of prints."""
+        successful = Q(outcome="SUCCESS")
+        totals = PrintJob.objects.aggregate(
+            total_jobs=Count("id"),
+            successful_jobs=Count("id", filter=successful),
+            print_time_seconds=Sum("print_time_seconds", default=0),
+            material_used_g=Sum("material_used_g", default=0),
+        )
+        totals["material_used_g"] = round_grams(totals["material_used_g"])
+        successes = PrintJob.objects.filter(successful).order_by("started_at")
+        return Response({
+            **totals,
+            "successful_needing_spool": successes.needing_spool().count(),
+            "successes": list(successes.values("started_at", "material_used_g")),
+        })
 
     def perform_create(self, serializer):
         print_job = serializer.save()
@@ -461,7 +515,7 @@ class PrintJobViewSet(viewsets.ModelViewSet):
         except Exception:
             pass
             
-        detected_items = detect_spool_from_gcode(printer, print_job.filename, file_size)
+        detected_items = detect_spool_from_gcode(printer, print_job.filename, file_size, print_job.filament_used_mm)
         if not detected_items:
             return Response(
                 {"status": "error", "message": "Could not read any filament from the G-code. Ensure the printer is online and the file is still on it."},
@@ -472,6 +526,8 @@ class PrintJobViewSet(viewsets.ModelViewSet):
         unmatched = [item for item in detected_items if not item["spool"]]
         # Filament without a spool is recorded too, but on its own it doesn't replace the user's choices
         save_detected_spools(print_job, detected_items, overwrite=bool(matched))
+        print_job.material_used_g = print_job.filament_total()
+        print_job.save(update_fields=["material_used_g"])
 
         messages = []
         if matched:
@@ -489,7 +545,7 @@ class PrintJobViewSet(viewsets.ModelViewSet):
         print_job = self.get_object()
         action_type = request.data.get("action")
         spool_id = request.data.get("spool_id")
-        material_used_g = int(request.data.get("material_used_g", 0))
+        material_used_g = round_grams(float(request.data.get("material_used_g", 0)))
         
         if action_type == "add":
             spool = Spool.objects.filter(id=spool_id).first()
@@ -524,66 +580,19 @@ class PrintJobViewSet(viewsets.ModelViewSet):
                 if spool:
                     item.spool = spool
                 item.source = PrintJobSpool.Source.MANUAL
-                item.material_used_g = int(entry.get("material_used_g", 0))
+                item.material_used_g = round_grams(float(entry.get("material_used_g", 0)))
                 item.save()
                 kept_ids.append(item.id)
             print_job.spool_items.exclude(id__in=kept_ids).delete()
 
 
         # Recalculate total material_used_g on PrintJob if spool items exist
-        total_g = sum(item.material_used_g for item in print_job.spool_items.all())
-        print_job.material_used_g = total_g
-        print_job.save()
+        if print_job.spool_items.exists():
+            print_job.material_used_g = print_job.filament_total()
+            print_job.save()
             
         serializer = self.get_serializer(print_job)
         return Response({"status": "success", "job": serializer.data})
-
-
-class PrintJobSpoolViewSet(viewsets.GenericViewSet):
-    """Filament that prints used without a spool assigned, and assigning it in bulk."""
-
-    queryset = PrintJobSpool.objects.filter(spool=None)
-
-    @action(detail=False, methods=["get"])
-    def unassigned(self, request):
-        """Grouped by what the G-code said, e.g. PLA #56DF3D: 19 prints, 1071 g."""
-        groups = {}
-        for item in self.get_queryset().select_related("print_job").order_by("print_job__started_at"):
-            group = groups.setdefault(
-                (item.slicer_material, item.slicer_color),
-                {"material": item.slicer_material, "color": item.slicer_color, "grams": 0, "jobs": {}},
-            )
-            job = group["jobs"].setdefault(
-                item.print_job_id,
-                {
-                    "id": item.print_job_id,
-                    "title": item.print_job.title,
-                    "thumbnail": item.print_job.thumbnail_url,
-                    "started_at": item.print_job.started_at,
-                    "grams": 0,
-                },
-            )
-            job["grams"] += item.material_used_g
-            group["grams"] += item.material_used_g
-        return Response(sorted(
-            ({**group, "jobs": list(group["jobs"].values())} for group in groups.values()),
-            key=lambda group: -len(group["jobs"]),
-        ))
-
-    @action(detail=False, methods=["post"])
-    def bulk_assign(self, request):
-        """{material, color, spool, job_ids?}: gives that filament's spool to every
-        print that used it, or only to the listed prints."""
-        spool = Spool.objects.active().filter(id=request.data.get("spool")).first()
-        if not spool:
-            return Response({"detail": "Unknown spool."}, status=status.HTTP_400_BAD_REQUEST)
-        items = self.get_queryset().filter(
-            slicer_material=request.data.get("material", ""), slicer_color=request.data.get("color", "")
-        )
-        if (job_ids := request.data.get("job_ids")) is not None:
-            items = items.filter(print_job_id__in=job_ids)
-        updated = items.update(spool=spool, source=PrintJobSpool.Source.MANUAL)
-        return Response({"updated": updated})
 
 
 class PrintJobArtifactViewSet(viewsets.ModelViewSet):

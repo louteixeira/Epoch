@@ -54,14 +54,6 @@ export interface PrintJobSpoolItem {
     material_used_g: number;
 }
 
-// Filament that prints used without a spool assigned, grouped by what the G-code said
-export interface UnassignedFilament {
-    material: string;
-    color: string;
-    grams: number;
-    jobs: { id: number; title: string; thumbnail: string | null; started_at: string; grams: number }[];
-}
-
 export interface PrintJob {
     id: number;
     print_name: string;
@@ -85,6 +77,28 @@ export interface PrintJob {
         electricity_cost: number;
         total_cost: number;
     };
+}
+
+export interface PrintJobPage {
+    count: number;
+    page: number;
+    total_pages: number;
+    results: PrintJob[];
+}
+
+export interface PrintJobFilters {
+    outcome?: 'SUCCESS';
+    needs_spool?: boolean;
+}
+
+// Totals over every print, and the successful ones in order for the usage chart
+export interface PrintJobSummary {
+    total_jobs: number;
+    successful_jobs: number;
+    successful_needing_spool: number;
+    print_time_seconds: number;
+    material_used_g: number;
+    successes: { started_at: string; material_used_g: number }[];
 }
 
 export interface CostBreakdown {
@@ -203,6 +217,17 @@ export const api = {
         const response = await client.post<Spool>('/spools/', spoolData);
         return response.data;
     },
+    // One page of prints, newest first. A page past the end comes back as the last one
+    getPrintJobsPage: async (page: number, pageSize: number, filters: PrintJobFilters = {}) => {
+        const response = await client.get<PrintJobPage>('/print-jobs/', {
+            params: { page, page_size: pageSize, outcome: filters.outcome, needs_spool: filters.needs_spool ? 1 : undefined },
+        });
+        return response.data;
+    },
+    getPrintJobSummary: async () => {
+        const response = await client.get<PrintJobSummary>('/print-jobs/summary/');
+        return response.data;
+    },
     getPrintJobs: async () => {
         const response = await client.get<any[]>('/print-jobs/');
         return response.data;
@@ -236,14 +261,6 @@ export const api = {
     // Replaces a print's filament list with the one edited in the details dialog
     savePrintJobSpools: async (id: number, spools: { item_id: number; spool_id: number | null; material_used_g: number }[]) => {
         const response = await client.post<{ status: string; job: PrintJob }>(`/print-jobs/${id}/manage_spools/`, { action: 'sync', spools });
-        return response.data;
-    },
-    getUnassignedFilament: async () => {
-        const response = await client.get<UnassignedFilament[]>('/print-job-spools/unassigned/');
-        return response.data;
-    },
-    assignFilament: async (data: { material: string; color: string; spool: number; job_ids?: number[] }) => {
-        const response = await client.post<{ updated: number }>('/print-job-spools/bulk_assign/', data);
         return response.data;
     },
     getEstimates: async () => {

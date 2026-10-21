@@ -92,8 +92,8 @@ class ParseGcodeMetadataTests(SimpleTestCase):
         plate = parse_gcode_metadata(ORCA_GCODE)
         self.assertEqual(plate["print_time_seconds"], 5025)
         self.assertEqual(plate["filaments"], [
-            {"slot": 1, "type": "PLA", "color": "#FFFFFF", "grams": 12.89},
-            {"slot": 3, "type": "PETG", "color": "#FF0000", "grams": 1.56},
+            {"slot": 1, "type": "PLA", "color": "#FFFFFF", "grams": 12.89, "mm": 4321.0},
+            {"slot": 3, "type": "PETG", "color": "#FF0000", "grams": 1.56, "mm": 512.4},
         ])
 
     def test_other_slicers_gcode_has_no_estimate(self):
@@ -104,7 +104,9 @@ class ParseGcodeMetadataTests(SimpleTestCase):
     def test_prusa_single_filament(self):
         plate = parse_gcode_metadata(PRUSA_GCODE)
         self.assertEqual(plate["print_time_seconds"], 1430)
-        self.assertEqual(plate["filaments"], [{"slot": 1, "type": "PETG", "color": "#FF8000", "grams": 3.69}])
+        self.assertEqual(plate["filaments"], [
+            {"slot": 1, "type": "PETG", "color": "#FF8000", "grams": 3.69, "mm": 1234.56},
+        ])
 
     def test_windows_line_endings(self):
         self.assertEqual(parse_gcode_metadata(ORCA_GCODE.replace("\n", "\r\n")), parse_gcode_metadata(ORCA_GCODE))
@@ -247,7 +249,7 @@ class DetectSpoolTests(APITestCase):
         # The PETG slot has no matching spool, so it's kept without one
         self.assertEqual(
             [(item.spool_id, item.material_used_g) for item in job.spool_items.order_by("id")],
-            [(white.id, 13), (None, 2)],
+            [(white.id, 12.9), (None, 1.6)],
         )
 
 

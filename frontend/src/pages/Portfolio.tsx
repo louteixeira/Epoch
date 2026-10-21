@@ -1,8 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api/endpoints';
-import type { PrintJob } from '../api/endpoints';
-import Timeline from '../components/Timeline';
+import type { PrintJob, PrintJobSummary } from '../api/endpoints';
+import Timeline, { TIMELINE_DAY_HEIGHT, TIMELINE_ITEM_HEIGHT } from '../components/Timeline';
 import EvolutionCharts from '../components/EvolutionCharts';
+import Pager from '../components/Pager';
+import { useFittedPageSize } from '../hooks/useFittedPageSize';
+import { revealTop } from '@/lib/utils';
+import { usePagedPrintJobs } from '../hooks/usePagedPrintJobs';
 import { Zap, ArrowUpRight, ArrowDownRight, Minus } from 'lucide-react';
 import CreationDetailsModal from '../components/CreationDetailsModal';
 import { Card } from "@/components/ui/card";
@@ -36,8 +40,10 @@ const MetricCard = ({ title, value, change, trend }: any) => {
     );
 };
 
+// As many prints as go in a height, counting each on a day of its own
+const fitDiary = (_list: HTMLElement, height: number) => Math.floor(height / (TIMELINE_ITEM_HEIGHT + TIMELINE_DAY_HEIGHT));
+
 const Portfolio: React.FC = () => {
-    const [jobs, setJobs] = useState<PrintJob[]>([]);
     const [selectedJob, setSelectedJob] = useState<PrintJob | null>(null);
     const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
 
@@ -46,52 +52,29 @@ const Portfolio: React.FC = () => {
         setIsDetailsModalOpen(true);
     };
 
-    const [stats, setStats] = useState({
-        totalTime: 0,
-        successRate: 0,
-        filamentUsed: 0,
-        totalJobs: 0
-    });
-    const [loading, setLoading] = useState(true);
+    // The diary shows one page of prints; the totals and the chart cover all of them
+    const diary = useRef<HTMLDivElement>(null);
+    const fitted = useFittedPageSize(diary, fitDiary);
+    const prints = usePagedPrintJobs(fitted?.count ?? null);
+    const [summary, setSummary] = useState<PrintJobSummary | null>(null);
 
-    const fetchData = async () => {
-        try {
-            const data = await api.getPrintJobs();
-            setJobs(data);
-
-            // Quick Stats Calc
-            const totalJobs = data.length;
-            if (totalJobs > 0) {
-                const successCount = data.filter(j => j.status === 'success').length;
-                const totalTimeSeconds = data.reduce((acc, j) => acc + (j.duration_seconds || 0), 0);
-                const totalFilament = data.reduce((acc, j) => acc + (j.material_used_g || 0), 0);
-
-                setStats({
-                    totalTime: Math.round(totalTimeSeconds / 3600),
-                    successRate: Math.round((successCount / totalJobs) * 100),
-                    filamentUsed: parseFloat((totalFilament / 1000).toFixed(1)),
-                    totalJobs
-                });
-            } else {
-                setStats({
-                    totalTime: 0,
-                    successRate: 0,
-                    filamentUsed: 0,
-                    totalJobs: 0
-                });
-            }
-        } catch (e) {
-            console.error("Failed to fetch dashboard data", e);
-        } finally {
-            setLoading(false);
-        }
-    };
+    const fetchSummary = () => api.getPrintJobSummary().then(setSummary).catch(e => console.error("Failed to fetch dashboard data", e));
 
     useEffect(() => {
-        fetchData();
+        fetchSummary();
     }, []);
 
-    if (loading) return <div className="p-12 text-center text-gray-400">Loading your diary...</div>;
+    const goToPage = async (target: number) => {
+        await prints.goToPage(target);
+        revealTop(diary.current);
+    };
+
+    const totalJobs = summary?.total_jobs ?? 0;
+    const stats = {
+        totalTime: Math.round((summary?.print_time_seconds ?? 0) / 3600),
+        successRate: totalJobs > 0 ? Math.round(((summary?.successful_jobs ?? 0) / totalJobs) * 100) : 0,
+        filamentUsed: parseFloat(((summary?.material_used_g ?? 0) / 1000).toFixed(1)),
+    };
 
     return (
         <div className="space-y-8">
@@ -105,7 +88,12 @@ const Portfolio: React.FC = () => {
                 {/* TIMELINE (Main Column) */}
                 <div className="xl:col-span-8 space-y-8">
                     <h2 className="text-xl font-bold text-gray-900">Print Diary</h2>
-                    <Timeline jobs={jobs} onJobClick={handleCardClick} />
+                    <div ref={diary} className="scroll-mt-8" style={{ minHeight: fitted?.height }}>
+                        {prints.loaded
+                            ? <Timeline jobs={prints.jobs} onJobClick={handleCardClick} />
+                            : <div className="p-12 text-center text-gray-400">Loading your diary...</div>}
+                    </div>
+                    <Pager page={prints.page} totalPages={prints.totalPages} disabled={prints.loading} onChange={goToPage} />
                 </div>
 
                 {/* SIDEBAR (Stats & Evolution) */}
@@ -133,7 +121,7 @@ const Portfolio: React.FC = () => {
                     </div>
 
                     {/* Evolution Charts */}
-                    <EvolutionCharts jobs={jobs} />
+                    <EvolutionCharts successes={summary?.successes ?? []} />
                 </div>
             </div>
 
@@ -143,7 +131,7 @@ const Portfolio: React.FC = () => {
                 job={selectedJob}
                 onUpdate={async (updatedJob) => {
                     setSelectedJob(updatedJob);
-                    await fetchData();
+                    await Promise.all([prints.reload(), fetchSummary()]);
                 }}
             />
         </div>

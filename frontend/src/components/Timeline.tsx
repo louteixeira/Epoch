@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import { CheckCircle, XCircle, Clock, Calendar, ChevronRight, Scale, Printer } from 'lucide-react';
 import type { PrintJob } from '../api/endpoints';
 
+// Heights of one print and of one day's heading, for working out how many prints fit a screen
+export const TIMELINE_ITEM_HEIGHT = 160;
+export const TIMELINE_DAY_HEIGHT = 69;
+
 interface TimelineProps {
     jobs: PrintJob[];
     onJobClick?: (job: PrintJob) => void;

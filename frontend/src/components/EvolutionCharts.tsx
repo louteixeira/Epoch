@@ -1,26 +1,20 @@
 import React from 'react';
 import { AreaChart, Area, XAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import type { PrintJob } from '../api/endpoints';
+import type { PrintJobSummary } from '../api/endpoints';
 
 interface EvolutionChartsProps {
-    jobs: PrintJob[];
+    // Successful prints, oldest first
+    successes: PrintJobSummary['successes'];
 }
 
-const EvolutionCharts: React.FC<EvolutionChartsProps> = ({ jobs }) => {
+const EvolutionCharts: React.FC<EvolutionChartsProps> = ({ successes }) => {
     // 1. Process Data for Cumulative Filament
-    const sortedJobs = [...jobs].sort((a, b) => new Date(a.started_at).getTime() - b.started_at.localeCompare(b.started_at));
-    // Wait, simple sort by string compare or timestamp
-    sortedJobs.sort((a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime());
-
     let cumulativeFilament = 0;
-    const data = sortedJobs.map(job => {
-        if (job.status === 'success') {
-            cumulativeFilament += (job.material_used_g || 0);
-        }
+    const data = successes.map(job => {
+        cumulativeFilament += (job.material_used_g || 0);
         return {
             date: new Date(job.started_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
             filament: Math.round(cumulativeFilament), // Total grams so far
-            rawDuration: job.duration_seconds
         };
     });
 

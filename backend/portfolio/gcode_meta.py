@@ -11,6 +11,7 @@ A parsed file is a list of plates:
     {"index": 1, "print_time_seconds": 3046,
      "filaments": [{"slot": 1, "type": "PLA", "color": "#FFFFFF", "grams": 13.37}]}
 Slots are the slicer's 1-based filament numbers, shared by every plate of a project.
+Filaments read from G-code also carry their length in "mm".
 """
 import base64
 import re
@@ -136,9 +137,11 @@ def parse_gcode_metadata(text):
     types = comments.per_filament(FILAMENT_TYPE)
     colors = [normalize_color(color) for color in comments.per_filament(FILAMENT_COLOUR)]
 
+    lengths = comments.per_filament("filament used [mm]")
+
     # Projects list every loaded filament, including ones this plate never uses
     filaments = [
-        {"slot": i + 1, "type": nth(types, i), "color": nth(colors, i), "grams": round(g, 2)}
+        {"slot": i + 1, "type": nth(types, i), "color": nth(colors, i), "grams": round(g, 2), "mm": nth(lengths, i) or 0}
         for i, g in enumerate(comments.per_filament("filament used [g]")) if g > 0
     ]
     seconds = estimated_to_seconds(comments.data.get("estimated printing time (normal mode)", ""))

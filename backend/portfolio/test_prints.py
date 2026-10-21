@@ -2,6 +2,7 @@ import base64
 import shutil
 import tempfile
 import time
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -10,7 +11,7 @@ from rest_framework.test import APITestCase
 
 from .gcode_meta import parse_gcode_metadata, parse_thumbnail, title_from_filename
 from .media import LINK_LIFETIME_SECONDS
-from .models import Printer, PrintJob
+from .models import Printer, PrintJob, PrintJobSpool, Spool
 from .test_spools import GREEN_GCODE, moonraker
 
 SMALL_PNG = b"\x89PNG small preview"
@@ -108,9 +109,6 @@ class PrintPictureTests(APITestCase):
         link = self.client.get(f"/api/print-jobs/{job.id}/").data["thumbnail"]
         self.assertTrue(link.startswith(f"/media/print_thumbnails/{job.id}.png?"), link)
         self.assertEqual(self.fetch(link), (200, LARGE_PNG))
-        # Shown next to the print when picking a spool for its filament
-        unassigned = self.client.get("/api/print-job-spools/unassigned/").data
-        self.assertEqual(unassigned[0]["jobs"][0]["thumbnail"], link)
 
     def test_pictures_are_only_served_through_a_signed_link(self):
         self.sync({"ditto.gcode": GCODE_WITH_PREVIEWS, "bowl.gcode": GCODE_WITH_PREVIEWS})
@@ -172,3 +170,68 @@ class PrintPictureTests(APITestCase):
 
         with self.assertRaises(FileNotFoundError):
             open(path)
+
+
+class PrintListTests(APITestCase):
+    def setUp(self):
+        self.client.force_authenticate(User.objects.create_user("owner"))
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        # Twelve prints, one a day; every fourth one failed
+        self.jobs = [
+            PrintJob.objects.create(
+                title=f"Print {day}", filename=f"{day}.gcode", started_at=start + timedelta(days=day),
+                outcome="FAILURE" if day % 4 == 3 else "SUCCESS", print_time_seconds=3600, material_used_g=10 * day,
+            )
+            for day in range(12)
+        ]
+
+    def titles(self, page):
+        return [job["print_name"] for job in page["results"]]
+
+    def test_pages_are_newest_first(self):
+        first = self.client.get("/api/print-jobs/?page=1&page_size=10").data
+        self.assertEqual((first["count"], first["page"], first["total_pages"]), (12, 1, 2))
+        self.assertEqual(self.titles(first), [f"Print {day}" for day in range(11, 1, -1)])
+
+        second = self.client.get("/api/print-jobs/?page=2&page_size=10").data
+        self.assertEqual(self.titles(second), ["Print 1", "Print 0"])
+
+    def test_the_page_size_follows_the_request(self):
+        self.assertEqual(len(self.client.get("/api/print-jobs/?page=1").data["results"]), 6)
+        page = self.client.get("/api/print-jobs/?page=2&page_size=5").data
+        self.assertEqual((page["total_pages"], self.titles(page)), (3, [f"Print {day}" for day in range(6, 1, -1)]))
+
+    def test_a_page_past_the_end_is_the_last_one(self):
+        page = self.client.get("/api/print-jobs/?page=9&page_size=5").data
+        self.assertEqual((page["page"], self.titles(page)), (3, ["Print 1", "Print 0"]))
+
+    def test_the_gallery_filters(self):
+        # Every print lacks a spool until one is assigned
+        PrintJobSpool.objects.create(print_job=self.jobs[10], spool=Spool.objects.create(), material_used_g=100)
+        successes = self.client.get("/api/print-jobs/?page=1&page_size=60&outcome=SUCCESS").data
+        self.assertEqual(successes["count"], 9)
+        self.assertNotIn("Print 11", self.titles(successes))
+
+        needing = self.client.get("/api/print-jobs/?page=1&page_size=60&outcome=SUCCESS&needs_spool=1").data
+        self.assertEqual(needing["count"], 8)
+        self.assertNotIn("Print 10", self.titles(needing))
+        self.assertEqual(self.client.get("/api/print-jobs/summary/").data["successful_needing_spool"], 8)
+
+    def test_without_a_page_every_print_is_listed(self):
+        self.assertEqual(len(self.client.get("/api/print-jobs/").data), 12)
+
+    def test_summary_covers_every_print(self):
+        summary = self.client.get("/api/print-jobs/summary/").data
+        self.assertEqual(
+            (summary["total_jobs"], summary["successful_jobs"], summary["print_time_seconds"], summary["material_used_g"]),
+            (12, 9, 12 * 3600, 660),
+        )
+        # Successful prints only, oldest first, for the usage chart
+        self.assertEqual([point["material_used_g"] for point in summary["successes"]], [0, 10, 20, 40, 50, 60, 80, 90, 100])
+
+    def test_summary_without_prints(self):
+        PrintJob.objects.all().delete()
+        self.assertEqual(self.client.get("/api/print-jobs/summary/").data, {
+            "total_jobs": 0, "successful_jobs": 0, "print_time_seconds": 0, "material_used_g": 0,
+            "successful_needing_spool": 0, "successes": [],
+        })

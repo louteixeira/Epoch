@@ -2,7 +2,7 @@ from django.db import models
 from django.utils import timezone
 
 from .gcode_meta import color_distance, parse_hex_color
-from .materials import DEFAULT_MATERIAL, MATERIAL_CHOICES
+from .materials import DEFAULT_MATERIAL, MATERIAL_CHOICES, round_grams
 
 # Largest squared RGB distance at which two colours still count as the same
 # filament: about 63 steps in total, so near-identical shades only
@@ -146,13 +146,12 @@ class Spool(models.Model):
 
     @property
     def remaining_weight_grams(self):
-        # Sum up material used in print job spool items
-        used = sum(item.material_used_g for item in self.print_job_items.all() if item.material_used_g)
-        return max(0, self.initial_weight_grams - used)
+        return max(0, round_grams(self.initial_weight_grams - self.used_weight_grams))
 
     @property
     def used_weight_grams(self):
-        return sum(item.material_used_g for item in self.print_job_items.all() if item.material_used_g)
+        # Sum up material used in print job spool items
+        return round_grams(sum(item.material_used_g for item in self.print_job_items.all()))
 
     def __str__(self):
         return f"{self.color_name} {self.material}"
@@ -198,10 +197,18 @@ class PrintCategory(models.Model):
         return self.name
 
 
+class PrintJobQuerySet(models.QuerySet):
+    def needing_spool(self):
+        """Prints with filament that isn't tied to a spool, or with no filament recorded at all."""
+        return self.filter(spool_items__spool=None).distinct()
+
+
 class PrintJob(models.Model):
     """
     Log of a deducted print.
     """
+
+    objects = PrintJobQuerySet.as_manager()
 
     OUTCOME_CHOICES = [
         ("SUCCESS", "Success"),
@@ -245,8 +252,12 @@ class PrintJob(models.Model):
         default=0, help_text="Duration of print in seconds"
     )
 
-    material_used_g = models.IntegerField(
-        default=0, help_text="Material used in grams"
+    material_used_g = models.FloatField(
+        default=0, help_text="Material used in grams: what the print's filament adds up to"
+    )
+
+    filament_used_mm = models.FloatField(
+        null=True, blank=True, help_text="Length of filament the printer reported pushing through, in mm"
     )
 
     started_at = models.DateTimeField(default=timezone.now)
@@ -269,11 +280,13 @@ class PrintJob(models.Model):
             ),
         ]
 
+    def filament_total(self):
+        """Grams over all of the print's filament."""
+        return round_grams(sum(item.material_used_g for item in self.spool_items.all()))
+
     @property
     def needs_spool(self):
-        """Some of the print's filament isn't tied to a spool."""
-        items = self.spool_items.all()
-        return not items or any(item.spool_id is None for item in items)
+        return PrintJob.objects.needing_spool().filter(pk=self.pk).exists()
 
     def __str__(self):
         return f"{self.filename}"
@@ -307,7 +320,7 @@ class PrintJobSpool(models.Model):
 
     slicer_color = models.CharField(max_length=7, blank=True, default="", help_text="Filament colour in the G-code")
 
-    material_used_g = models.IntegerField(
+    material_used_g = models.FloatField(
         default=0, help_text="Material used from this specific spool in grams"
     )
 

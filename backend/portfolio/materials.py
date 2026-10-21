@@ -34,7 +34,15 @@ def density(material=None):
     return MATERIALS.get(material.upper(), MATERIALS[UNKNOWN_MATERIAL])[1]
 
 
+# Weights are kept to a tenth of a gram
+GRAM_DECIMALS = 1
+
+
+def round_grams(grams):
+    return round(grams, GRAM_DECIMALS)
+
+
 def mm_to_grams(length_mm, material=None):
-    """Filament length in millimeters to whole grams."""
+    """Filament length in millimeters to grams."""
     volume_cm3 = math.pi * (FILAMENT_DIAMETER_MM / 2.0) ** 2 * length_mm / 1000.0
-    return int(round(volume_cm3 * density(material)))
+    return round_grams(volume_cm3 * density(material))

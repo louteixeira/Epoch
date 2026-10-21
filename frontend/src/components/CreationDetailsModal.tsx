@@ -352,6 +352,7 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                                                             <input
                                                                 type="number"
                                                                 min="0"
+                                                                step="0.1"
                                                                 disabled={updating}
                                                                 value={item.material_used_g}
                                                                 onChange={(e) => {
@@ -359,7 +360,7 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                                                                     handleUpdateWeightLocal(item.id, val);
                                                                 }}
                                                                 onKeyDown={(e) => (e.key === '-' || e.key === 'e') && e.preventDefault()}
-                                                                className="w-12 bg-transparent text-right font-bold text-slate-700 focus:outline-none text-xs"
+                                                                className="w-14 bg-transparent text-right font-bold text-slate-700 focus:outline-none text-xs"
                                                                 title="Grams used"
                                                             />
                                                             <span className="text-xs font-semibold text-slate-400">g</span>
