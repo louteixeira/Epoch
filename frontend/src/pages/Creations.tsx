@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api/endpoints';
 import type { PrintJob, PrintJobSummary } from '../api/endpoints';
-import { Clock, CheckCircle, Plus, Trash2 } from 'lucide-react';
+import { Clock, CheckCircle, Trash2 } from 'lucide-react';
 import AddCreationModal from '../components/AddCreationModal';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
 import CreationDetailsModal from '../components/CreationDetailsModal';
@@ -10,6 +10,9 @@ import { useFittedPageSize } from '../hooks/useFittedPageSize';
 import { revealTop } from '@/lib/utils';
 import { usePagedPrintJobs } from '../hooks/usePagedPrintJobs';
 import { Card } from "@/components/ui/card";
+import PageHeader from '../components/PageHeader';
+import SegmentedControl from '../components/SegmentedControl';
+import AddTile from '../components/AddTile';
 
 interface CreationCardProps {
     id: number;
@@ -24,17 +27,17 @@ interface CreationCardProps {
 }
 
 const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, cost, needsSpool, thumbnail, onDelete, onClick }) => (
-    <Card onClick={onClick} className="group relative overflow-hidden rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer">
-        <div className="aspect-[4/3] relative overflow-hidden bg-gray-50">
+    <Card onClick={onClick} className="group relative py-0 gap-0 hover:shadow-raised transition-[box-shadow,scale] duration-200 cursor-pointer active:scale-[0.98]">
+        <div className="aspect-[4/3] relative overflow-hidden bg-fill">
             {/* The slicer's preview, or the title's initial for prints without one */}
-            <div className={`absolute inset-0 bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-gray-400 font-medium group-hover:scale-105 transition-transform duration-500`}>
-                {thumbnail ? <img src={thumbnail} alt="" className="w-full h-full object-contain p-2" /> : title[0]}
+            <div className="absolute inset-0 flex items-center justify-center text-3xl text-subtle font-semibold">
+                {thumbnail ? <img src={thumbnail} alt="" className="w-full h-full object-contain p-3" /> : title[0]}
             </div>
-            <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-full text-xs font-bold text-gray-900 shadow-sm border border-gray-100">
+            <div className="absolute top-2.5 right-2.5 material px-2 py-0.5 rounded-full text-xs font-medium text-foreground tabular-nums">
                 {time}
             </div>
             {needsSpool && (
-                <div className="absolute bottom-3 left-3 bg-amber-100/95 backdrop-blur-sm px-2 py-1 rounded-full text-xs font-bold text-amber-800 shadow-sm border border-amber-200">
+                <div className="absolute bottom-2.5 left-2.5 material px-2 py-0.5 rounded-full text-xs font-semibold text-warning">
                     Needs spool
                 </div>
             )}
@@ -45,22 +48,23 @@ const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, 
                     e.stopPropagation();
                     onDelete(id);
                 }}
-                className="absolute top-3 left-3 p-1.5 rounded-full bg-white/90 backdrop-blur-sm border border-gray-100 text-gray-400 hover:text-red-600 hover:bg-red-50 hover:scale-110 opacity-0 group-hover:opacity-100 transition-all duration-200 shadow-sm cursor-pointer"
+                className="absolute top-2.5 left-2.5 p-1.5 rounded-full material text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                 title="Delete Creation"
+                aria-label="Delete Creation"
             >
                 <Trash2 size={14} />
             </button>
         </div>
-        <div className="p-5">
-            <h3 className="font-bold text-gray-900 group-hover:text-emerald-600 transition-colors truncate">{title}</h3>
-            <div className="flex items-center justify-between mt-2 text-sm">
-                <div className="flex items-center text-gray-500">
-                    <span className="flex items-center text-emerald-600"><CheckCircle size={14} className="mr-1" /> Success</span>
-                    <span className="mx-2">•</span>
-                    <span className="flex items-center"><Clock size={14} className="mr-1" /> {duration}</span>
+        <div className="px-4 py-3.5">
+            <h3 className="font-semibold text-foreground truncate">{title}</h3>
+            <div className="flex items-center justify-between mt-1 text-[13px] tabular-nums">
+                <div className="flex items-center text-muted-foreground">
+                    <span className="flex items-center text-success"><CheckCircle size={13} className="mr-1" /> Success</span>
+                    <span className="mx-1.5 text-subtle">·</span>
+                    <span className="flex items-center"><Clock size={13} className="mr-1" /> {duration}</span>
                 </div>
                 {cost !== undefined && cost >= 0 && (
-                    <span className="font-bold text-slate-900">€{cost.toFixed(2)}</span>
+                    <span className="font-semibold text-foreground">€{cost.toFixed(2)}</span>
                 )}
             </div>
         </div>
@@ -68,7 +72,7 @@ const CreationCard: React.FC<CreationCardProps> = ({ id, title, duration, time, 
 );
 
 // Height of a card below its 4:3 picture
-const CARD_TEXT_HEIGHT = 138;
+const CARD_TEXT_HEIGHT = 72;
 
 // As many cards as fill the rows that go in a height, leaving the last cell for "New Creation"
 const fitGallery = (gallery: HTMLElement, height: number) => {
@@ -157,41 +161,28 @@ const Creations: React.FC = () => {
     };
 
     const filters = [
-        { label: `All (${summary?.successful_jobs ?? 0})`, active: !showNeedsSpoolOnly, onClick: () => setNeedsSpoolOnly(false) },
-        { label: `Needs spool (${needingSpool})`, active: showNeedsSpoolOnly, onClick: () => setNeedsSpoolOnly(true) },
+        { value: 'all', label: `All (${summary?.successful_jobs ?? 0})` },
+        { value: 'needs-spool', label: `Needs Spool (${needingSpool})` },
     ];
 
     return (
         <div className="space-y-8">
-            {/* Header */}
-            <div>
-                <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Creations</h1>
-                <p className="text-gray-500 mt-1">A gallery of your prints.</p>
-            </div>
+            <PageHeader title="Creations" subtitle="A gallery of your prints." />
 
-            <div ref={gallery} className="space-y-8 scroll-mt-8" style={{ minHeight: fitted?.height }}>
+            <div ref={gallery} className="space-y-6 scroll-mt-8" style={{ minHeight: fitted?.height }}>
                 {/* Filter */}
                 {needingSpool > 0 && (
-                    <div className="flex space-x-1 border-b border-gray-100 pb-1">
-                        {filters.map(tab => (
-                            <button
-                                key={tab.label}
-                                onClick={tab.onClick}
-                                className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors cursor-pointer ${tab.active
-                                    ? 'text-blue-600 bg-blue-50/50 border-b-2 border-blue-600'
-                                    : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'
-                                    }`}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
-                    </div>
+                    <SegmentedControl
+                        segments={filters}
+                        value={showNeedsSpoolOnly ? 'needs-spool' : 'all'}
+                        onChange={value => setNeedsSpoolOnly(value === 'needs-spool')}
+                    />
                 )}
 
                 {/* Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                     {!creations.loaded ? (
-                        <div className="col-span-full p-12 text-center text-gray-400">Loading gallery...</div>
+                        <div className="col-span-full p-12 text-center text-muted-foreground">Loading gallery…</div>
                     ) : creations.jobs.length > 0 ? creations.jobs.map(job => (
                         <CreationCard
                             key={job.id}
@@ -206,24 +197,16 @@ const Creations: React.FC = () => {
                             onClick={() => handleCardClick(job)}
                         />
                     )) : (
-                        <div className="col-span-full py-16 text-center bg-gray-50 rounded-3xl border border-dashed border-gray-200">
+                        <div className="col-span-full py-16 px-6 text-center bg-card rounded-2xl shadow-card">
                             <div className="max-w-md mx-auto">
-                                <h3 className="text-lg font-medium text-gray-900">No creations yet</h3>
-                                <p className="text-gray-500 mt-1">Add your first creation to start your gallery.</p>
+                                <h3 className="text-lg font-semibold text-foreground">No creations yet</h3>
+                                <p className="text-muted-foreground mt-1">Add your first creation to start your gallery.</p>
                             </div>
                         </div>
                     )}
 
                     {/* Add New Ghost Card */}
-                    <button
-                        onClick={() => setIsModalOpen(true)}
-                        className="group flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-200 hover:border-blue-400 hover:bg-blue-50/30 transition-all h-full min-h-[160px] cursor-pointer"
-                    >
-                        <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mb-3 group-hover:bg-blue-100 transition-all">
-                            <Plus className="text-gray-400 group-hover:text-blue-600" size={20} />
-                        </div>
-                        <span className="text-sm font-bold text-gray-400 group-hover:text-blue-600">New Creation</span>
-                    </button>
+                    <AddTile label="New Creation" onClick={() => setIsModalOpen(true)} />
                 </div>
             </div>
 

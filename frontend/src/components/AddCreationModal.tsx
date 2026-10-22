@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { X, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { Printer, Spool } from '../api/endpoints';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import SheetHeader from './SheetHeader';
 
 interface AddCreationModalProps {
     isOpen: boolean;
@@ -149,49 +150,44 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
 
     return (
         <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
-            <DialogContent className="bg-white rounded-2xl w-full max-w-lg sm:max-w-lg border border-gray-100 shadow-2xl overflow-hidden text-gray-800 p-0 gap-0 [&>button]:hidden">
-                <DialogHeader className="p-5 border-b border-gray-100 flex flex-row justify-between items-center space-y-0">
-                    <DialogTitle className="text-xl font-bold text-gray-900 m-0">Log New Creation</DialogTitle>
-                    <button onClick={onClose} type="button" className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer">
-                        <X size={20} />
-                    </button>
-                </DialogHeader>
+            <DialogContent showCloseButton={false} className="w-full max-w-lg sm:max-w-lg p-0 gap-0">
+                <SheetHeader title={<DialogTitle render={<span />}>Log New Creation</DialogTitle>} onClose={onClose} />
 
                 {fetchingData ? (
-                    <div className="p-12 text-center text-gray-400">Loading printers and spools...</div>
+                    <div className="p-12 text-center text-muted-foreground">Loading printers and spools…</div>
                 ) : (
-                    <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                    <form onSubmit={handleSubmit} className="px-6 pt-4 pb-6 space-y-4 max-h-[80vh] overflow-y-auto">
                         {spools.length === 0 && (
-                            <div className="p-4 bg-amber-50 border border-amber-100 rounded-xl flex gap-3 text-amber-800 text-sm">
-                                <AlertCircle className="flex-shrink-0 text-amber-600" size={18} />
+                            <div className="p-4 bg-warning/10 border border-warning/25 rounded-xl flex gap-3 text-warning text-sm">
+                                <AlertCircle className="flex-shrink-0 text-warning" size={18} />
                                 <div>
-                                    <span className="font-bold block text-amber-900">No Spools in Inventory</span>
+                                    <span className="font-semibold block text-warning">No Spools in Inventory</span>
                                     You need to add at least one filament spool in the Inventory tab before you can log a print creation.
                                 </div>
                             </div>
                         )}
 
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Print Name</label>
+                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Print Name</label>
                             <input
                                 type="text"
                                 name="print_name"
                                 value={formData.print_name}
                                 onChange={handleChange}
-                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                className="w-full field"
                                 placeholder="e.g. Benchy, Chess Queen"
                                 required
                             />
                         </div>
 
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">GCode Filename</label>
+                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">GCode Filename</label>
                             <input
                                 type="text"
                                 name="filename"
                                 value={formData.filename}
                                 onChange={handleFilenameChange}
-                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all font-mono text-sm"
+                                className="w-full field font-mono"
                                 placeholder="e.g. benchy.gcode"
                                 required
                             />
@@ -199,12 +195,12 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
 
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Printer</label>
+                                <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Printer</label>
                                 <select
                                     name="printer"
                                     value={formData.printer}
                                     onChange={handleChange}
-                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                    className="w-full field"
                                     required
                                 >
                                     {printers.map(p => (
@@ -213,12 +209,12 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                                 </select>
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Spool / Filament</label>
+                                <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Spool / Filament</label>
                                 <select
                                     name="spool"
                                     value={formData.spool}
                                     onChange={handleChange}
-                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm disabled:opacity-50"
+                                    className="w-full field"
                                     required
                                     disabled={spools.length === 0}
                                 >
@@ -231,7 +227,7 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
 
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Material Used (grams)</label>
+                                <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Material Used (grams)</label>
                                 <input
                                     type="number"
                                     name="material_used_g"
@@ -239,17 +235,17 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                                     onChange={handleChange}
                                     min="0.1"
                                     step="0.1"
-                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                    className="w-full field"
                                     required
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Rating</label>
+                                <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Rating</label>
                                 <select
                                     name="rating"
                                     value={formData.rating}
                                     onChange={handleChange}
-                                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                    className="w-full field"
                                     required
                                 >
                                     <option value="5">⭐⭐⭐⭐⭐ (Perfect)</option>
@@ -262,7 +258,7 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                         </div>
 
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Duration</label>
+                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Duration</label>
                             <div className="flex gap-2 items-center">
                                 <input
                                     type="number"
@@ -270,9 +266,9 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                                     value={formData.duration_hours}
                                     onChange={handleChange}
                                     min="0"
-                                    className="w-20 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm text-center"
+                                    className="w-20 field text-center"
                                 />
-                                <span className="text-sm text-gray-500">hours</span>
+                                <span className="text-sm text-muted-foreground">hours</span>
                                 <input
                                     type="number"
                                     name="duration_minutes"
@@ -280,32 +276,32 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                                     onChange={handleChange}
                                     min="0"
                                     max="59"
-                                    className="w-20 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm text-center"
+                                    className="w-20 field text-center"
                                 />
-                                <span className="text-sm text-gray-500">minutes</span>
+                                <span className="text-sm text-muted-foreground">minutes</span>
                             </div>
                         </div>
 
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Notes</label>
+                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Notes</label>
                             <textarea
                                 name="notes"
                                 value={formData.notes}
                                 onChange={handleChange}
                                 rows={3}
-                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                className="w-full field"
                                 placeholder="Any details about layer heights, temps, print settings..."
                             />
                         </div>
 
                         {formError && (
-                            <p className="text-xs text-red-500 font-semibold">{formError}</p>
+                            <p className="text-xs text-destructive font-semibold">{formError}</p>
                         )}
 
                         <button
                             type="submit"
                             disabled={loading || spools.length === 0}
-                            className="w-full mt-6 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 rounded-xl transition-all shadow-md hover:shadow-lg active:scale-[0.98] flex justify-center items-center gap-2 cursor-pointer"
+                            className="w-full mt-6 h-11 bg-primary hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed text-primary-foreground text-[15px] font-semibold rounded-xl flex justify-center items-center gap-2"
                         >
                             {loading ? (
                                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />

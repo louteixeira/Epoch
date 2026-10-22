@@ -4,41 +4,31 @@ import type { PrintJob, PrintJobSummary } from '../api/endpoints';
 import Timeline, { TIMELINE_DAY_HEIGHT, TIMELINE_ITEM_HEIGHT } from '../components/Timeline';
 import EvolutionCharts from '../components/EvolutionCharts';
 import Pager from '../components/Pager';
+import PageHeader from '../components/PageHeader';
 import { useFittedPageSize } from '../hooks/useFittedPageSize';
 import { revealTop } from '@/lib/utils';
 import { usePagedPrintJobs } from '../hooks/usePagedPrintJobs';
-import { Zap, ArrowUpRight, ArrowDownRight, Minus } from 'lucide-react';
+import { Clock, CheckCircle, Disc } from 'lucide-react';
 import CreationDetailsModal from '../components/CreationDetailsModal';
 import { Card } from "@/components/ui/card";
 
-const MetricCard = ({ title, value, change, trend }: any) => {
-    let trendColor = 'text-gray-500';
-    let TrendIcon = Minus;
+interface MetricCardProps {
+    title: string;
+    value: string;
+    icon: React.ElementType;
+}
 
-    if (trend === 'up') {
-        trendColor = 'text-emerald-600';
-        TrendIcon = ArrowUpRight;
-    } else if (trend === 'down') {
-        trendColor = 'text-red-600';
-        TrendIcon = ArrowDownRight;
-    }
-
-    return (
-        <Card className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-            <div className="flex justify-between items-start mb-4">
-                <div className="p-2 bg-green-50 rounded-lg">
-                    <Zap size={20} className="text-emerald-600" />
-                </div>
-                <span className={`flex items-center text-sm font-medium ${trendColor}`}>
-                    {change}
-                    <TrendIcon size={16} className="ml-1" />
-                </span>
-            </div>
-            <h3 className="text-gray-500 text-sm font-medium">{title}</h3>
-            <p className="text-3xl font-bold text-gray-900 mt-1 tracking-tight">{value}</p>
-        </Card>
-    );
-};
+const MetricCard = ({ title, value, icon: Icon }: MetricCardProps) => (
+    <Card className="p-3.5 sm:p-5 gap-2 sm:gap-3">
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center bg-primary/10 text-primary">
+            <Icon size={16} />
+        </div>
+        <div>
+            <h3 className="text-muted-foreground text-xs sm:text-[13px] font-medium">{title}</h3>
+            <p className="text-xl sm:text-2xl font-semibold text-foreground mt-0.5 tabular-nums">{value}</p>
+        </div>
+    </Card>
+);
 
 // As many prints as go in a height, counting each on a day of its own
 const fitDiary = (_list: HTMLElement, height: number) => Math.floor(height / (TIMELINE_ITEM_HEIGHT + TIMELINE_DAY_HEIGHT));
@@ -78,49 +68,27 @@ const Portfolio: React.FC = () => {
 
     return (
         <div className="space-y-8">
-            {/* Header */}
-            <div>
-                <h1 className="text-4xl font-extrabold tracking-tight text-gray-900">My Journey</h1>
-                <p className="text-lg text-gray-500 mt-2">A diary of your printing evolution.</p>
-            </div>
+            <PageHeader title="My Journey" subtitle="A diary of your printing evolution." />
 
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
-                {/* TIMELINE (Main Column) */}
-                <div className="xl:col-span-8 space-y-8">
-                    <h2 className="text-xl font-bold text-gray-900">Print Diary</h2>
+            {/* Narrow screens stack totals, diary, chart; wide ones put totals and chart in a column beside the diary */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 xl:grid-rows-[auto_1fr] gap-8">
+                <div className="xl:col-start-9 xl:col-span-4 xl:row-start-1 grid grid-cols-3 xl:grid-cols-1 gap-3 sm:gap-4">
+                    <MetricCard title="Total Print Time" value={`${stats.totalTime}h`} icon={Clock} />
+                    <MetricCard title="Success Rate" value={`${stats.successRate}%`} icon={CheckCircle} />
+                    <MetricCard title="Filament Used" value={`${stats.filamentUsed}kg`} icon={Disc} />
+                </div>
+
+                <div className="xl:col-start-1 xl:col-span-8 xl:row-start-1 xl:row-span-2 space-y-6">
+                    <h2 className="text-xl font-semibold">Print Diary</h2>
                     <div ref={diary} className="scroll-mt-8" style={{ minHeight: fitted?.height }}>
                         {prints.loaded
                             ? <Timeline jobs={prints.jobs} onJobClick={handleCardClick} />
-                            : <div className="p-12 text-center text-gray-400">Loading your diary...</div>}
+                            : <div className="p-12 text-center text-muted-foreground">Loading your diary…</div>}
                     </div>
                     <Pager page={prints.page} totalPages={prints.totalPages} disabled={prints.loading} onChange={goToPage} />
                 </div>
 
-                {/* SIDEBAR (Stats & Evolution) */}
-                <div className="xl:col-span-4 space-y-8">
-                    {/* Quick Stats Grid - Compact in sidebar */}
-                    <div className="grid grid-cols-1 gap-4">
-                        <MetricCard
-                            title="Total Print Time"
-                            value={`${stats.totalTime}h`}
-                            change="0%"
-                            trend="neutral"
-                        />
-                        <MetricCard
-                            title="Success Rate"
-                            value={`${stats.successRate}%`}
-                            change="0%"
-                            trend="neutral"
-                        />
-                        <MetricCard
-                            title="Filament Used"
-                            value={`${stats.filamentUsed}kg`}
-                            change="0kg"
-                            trend="neutral"
-                        />
-                    </div>
-
-                    {/* Evolution Charts */}
+                <div className="xl:col-start-9 xl:col-span-4 xl:row-start-2 xl:self-start">
                     <EvolutionCharts successes={summary?.successes ?? []} />
                 </div>
             </div>

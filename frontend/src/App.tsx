@@ -16,8 +16,8 @@ function App() {
 
   if (isLoading) {
     return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-950">
-            <Loader2 className="animate-spin text-indigo-500 w-10 h-10" />
+        <div className="min-h-screen flex items-center justify-center bg-background">
+            <Loader2 className="animate-spin text-subtle w-8 h-8" />
         </div>
     );
   }

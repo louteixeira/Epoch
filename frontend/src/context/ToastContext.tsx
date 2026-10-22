@@ -33,27 +33,27 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     return (
         <ToastContext.Provider value={{ toast }}>
             {children}
-            <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-3 max-w-sm pointer-events-none">
+            <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 w-[min(22rem,calc(100vw-2rem))] pointer-events-none">
                 <AnimatePresence>
                     {toasts.map((t) => (
                         <motion.div
                             key={t.id}
-                            initial={{ opacity: 0, y: 30, scale: 0.9 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.15 } }}
-                            className={`pointer-events-auto flex items-center gap-3 p-4 rounded-2xl shadow-xl border backdrop-blur-md text-sm font-semibold ${
-                                t.type === 'success'
-                                    ? 'bg-emerald-500/90 border-emerald-600 text-white'
-                                    : t.type === 'error'
-                                    ? 'bg-red-500/90 border-red-600 text-white'
-                                    : 'bg-slate-900/90 border-slate-800 text-white'
-                            }`}
+                            layout
+                            // Arrives from the edge it leaves by
+                            initial={{ opacity: 0, x: 40 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: 40 }}
+                            transition={{ type: 'spring', bounce: 0, duration: 0.4 }}
+                            className="pointer-events-auto flex items-center gap-3 p-3.5 rounded-2xl material shadow-raised text-sm font-medium text-foreground"
                         >
-                            {t.type === 'success' ? <CheckCircle size={20} className="flex-shrink-0" /> : <AlertCircle size={20} className="flex-shrink-0" />}
+                            {t.type === 'success'
+                                ? <CheckCircle size={20} className="flex-shrink-0 text-success" />
+                                : <AlertCircle size={20} className={`flex-shrink-0 ${t.type === 'error' ? 'text-destructive' : 'text-primary'}`} />}
                             <span className="flex-1 leading-snug">{t.message}</span>
                             <button
                                 onClick={() => removeToast(t.id)}
-                                className="p-1 rounded-lg hover:bg-white/20 transition-colors cursor-pointer text-white/80 hover:text-white"
+                                aria-label="Dismiss"
+                                className="p-1 rounded-full text-subtle hover:bg-fill hover:text-foreground"
                             >
                                 <X size={16} />
                             </button>

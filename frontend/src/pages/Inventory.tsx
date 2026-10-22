@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Plus, Trash2, ArchiveRestore } from 'lucide-react';
+import { Search, Trash2, ArchiveRestore } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { Material, Spool } from '../api/endpoints';
 import AddSpoolModal from '../components/AddSpoolModal';
 import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
+import PageHeader from '../components/PageHeader';
+import SegmentedControl from '../components/SegmentedControl';
+import AddTile from '../components/AddTile';
 
 // Can't clash with a material code: those are all upper case
 const ARCHIVED_TAB = 'Archived';
@@ -16,19 +19,20 @@ const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id
     const percentage = Math.min(100, Math.max(0, (remaining / initial) * 100));
 
     return (
-        <div className={`group bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1 relative ${spool.archived_at ? 'opacity-70 hover:opacity-100' : ''}`}>
+        <div className={`group bg-card rounded-2xl p-5 shadow-card hover:shadow-raised transition-shadow duration-200 relative ${spool.archived_at ? 'opacity-70 hover:opacity-100' : ''}`}>
             <div className="flex items-start justify-between mb-4">
                 <div
-                    className="w-10 h-10 rounded-full shadow-inner border border-black/5"
+                    className="w-10 h-10 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)]"
                     style={{ backgroundColor: spool.color_hex }}
                 />
-                <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-gray-400 bg-gray-50 px-2 py-1 rounded-md">{spool.material}</span>
+                <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-semibold text-muted-foreground bg-fill px-2 py-0.5 rounded-md">{spool.material}</span>
                     {spool.archived_at ? (
                         <button
                             onClick={() => onRestore(spool.id)}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-all duration-200 cursor-pointer"
+                            className="p-1.5 rounded-full text-primary hover:bg-primary/10"
                             title="Restore to inventory"
+                            aria-label="Restore to inventory"
                         >
                             <ArchiveRestore size={14} />
                         </button>
@@ -38,8 +42,9 @@ const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id
                                 e.stopPropagation();
                                 onDelete(spool.id);
                             }}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all duration-200 cursor-pointer"
+                            className="p-1.5 rounded-full text-subtle hover:text-destructive hover:bg-destructive/10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                             title="Delete Spool"
+                            aria-label="Delete Spool"
                         >
                             <Trash2 size={14} />
                         </button>
@@ -47,22 +52,22 @@ const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id
                 </div>
             </div>
 
-            <h4 className="font-bold text-gray-900 group-hover:text-blue-600 transition-colors mb-0.5">{spool.color_name}</h4>
-            <div className="flex justify-between items-baseline mb-4">
-                <p className="text-xs text-gray-400">{spool.brand}</p>
-                <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
+            <h4 className="font-semibold text-foreground truncate">{spool.color_name}</h4>
+            <div className="flex justify-between items-baseline gap-2 mb-4">
+                <p className="text-[13px] text-muted-foreground truncate">{spool.brand}</p>
+                <span className="text-[13px] font-medium text-foreground tabular-nums">
                     {spool.price ? `€${parseFloat(spool.price).toFixed(2)}` : '€--'}
                 </span>
             </div>
 
             <div className="space-y-2">
-                <div className="flex justify-between text-xs font-medium">
-                    <span className="text-gray-500">Remaining</span>
-                    <span className="text-gray-900">{remaining.toFixed(0)} / {initial.toFixed(0)}g</span>
+                <div className="flex justify-between text-xs font-medium tabular-nums">
+                    <span className="text-muted-foreground">Remaining</span>
+                    <span className="text-foreground">{remaining.toFixed(0)} / {initial.toFixed(0)}g</span>
                 </div>
-                <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
+                <div className="h-1.5 w-full bg-fill rounded-full overflow-hidden">
                     <div
-                        className={`h-full rounded-full ${percentage < 20 ? 'bg-red-500' : 'bg-gray-800'}`}
+                        className={`h-full rounded-full ${percentage < 20 ? 'bg-destructive' : 'bg-success'}`}
                         style={{ width: `${percentage}%` }}
                     />
                 </div>
@@ -73,6 +78,7 @@ const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id
 
 const Inventory: React.FC = () => {
     const [filter, setFilter] = useState('All');
+    const [search, setSearch] = useState('');
     const [spools, setSpools] = useState<Spool[]>([]);
     const [archivedSpools, setArchivedSpools] = useState<Spool[]>([]);
     const [materials, setMaterials] = useState<Material[]>([]);
@@ -144,51 +150,39 @@ const Inventory: React.FC = () => {
     const activeFilter = tabs.some(tab => tab.code === filter) ? filter : 'All';
     const showingArchived = activeFilter === ARCHIVED_TAB;
 
-    const filteredSpools = showingArchived
+    const query = search.trim().toLowerCase();
+    const filteredSpools = (showingArchived
         ? archivedSpools
-        : spools.filter(spool => activeFilter === 'All' || spool.material === activeFilter);
+        : spools.filter(spool => activeFilter === 'All' || spool.material === activeFilter)
+    ).filter(spool => !query || [spool.color_name, spool.brand, spool.material].some(text => text?.toLowerCase().includes(query)));
 
-    if (loading) return <div className="p-8 text-center text-gray-500">Loading inventory...</div>;
-    if (error) return <div className="p-8 text-center text-red-500">{error}</div>;
+    if (loading) return <div className="p-8 text-center text-muted-foreground">Loading inventory…</div>;
+    if (error) return <div className="p-8 text-center text-destructive">{error}</div>;
 
     return (
         <div className="space-y-8">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Inventory</h1>
-                    <p className="text-gray-500 mt-1">Manage your filament inventory.</p>
+            <PageHeader title="Inventory" subtitle="Manage your filament inventory.">
+                <div className="relative w-full md:w-64">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle pointer-events-none" size={16} />
+                    <input
+                        type="search"
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
+                        placeholder="Search"
+                        aria-label="Search spools"
+                        className="w-full h-9 pl-8 pr-3 bg-fill rounded-lg text-sm text-foreground placeholder:text-subtle focus:outline-none focus:bg-card focus:ring-3 focus:ring-ring/25"
+                    />
                 </div>
-                <div className="flex space-x-3">
-                    <div className="relative group">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-500 transition-colors" size={18} />
-                        <input
-                            type="text"
-                            placeholder="Search..."
-                            className="pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 w-64 transition-all"
-                        />
-                    </div>
-                </div>
-            </div>
+            </PageHeader>
 
-            {/* Tabs / Filter */}
-            <div className="flex space-x-1 border-b border-gray-100 pb-1">
-                {tabs.map(tab => (
-                    <button
-                        key={tab.code}
-                        onClick={() => setFilter(tab.code)}
-                        className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${activeFilter === tab.code
-                            ? 'text-blue-600 bg-blue-50/50 border-b-2 border-blue-600'
-                            : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'
-                            }`}
-                    >
-                        {tab.label}
-                    </button>
-                ))}
-            </div>
+            <SegmentedControl
+                segments={tabs.map(tab => ({ value: tab.code, label: tab.label }))}
+                value={activeFilter}
+                onChange={setFilter}
+            />
 
             {/* Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                 {filteredSpools.map(spool => (
                     <SpoolCard
                         key={spool.id}
@@ -200,15 +194,7 @@ const Inventory: React.FC = () => {
 
                 {/* Add New Ghost Card */}
                 {!showingArchived && (
-                    <button
-                        onClick={() => setIsModalOpen(true)}
-                        className="group flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-200 hover:border-blue-400 hover:bg-blue-50/30 transition-all h-full min-h-[160px] cursor-pointer"
-                    >
-                        <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mb-3 group-hover:bg-blue-100 transition-all">
-                            <Plus className="text-gray-400 group-hover:text-blue-600" size={20} />
-                        </div>
-                        <span className="text-sm font-bold text-gray-400 group-hover:text-blue-600">New Spool</span>
-                    </button>
+                    <AddTile label="New Spool" onClick={() => setIsModalOpen(true)} />
                 )}
             </div>
 

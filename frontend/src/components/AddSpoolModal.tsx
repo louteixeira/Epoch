@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { X } from 'lucide-react';
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import SheetHeader from './SheetHeader';
 import { api } from '../api/endpoints';
 import type { Material } from '../api/endpoints';
 
@@ -41,8 +42,6 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
         brand: 'Generic',
         price: '',
     });
-
-    if (!isOpen) return null;
 
     // Until one is picked, the first material the server lists
     const material = formData.material || materials[0]?.code || '';
@@ -103,37 +102,32 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
     };
 
     return (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-xs">
-            <div className="bg-white rounded-2xl w-full max-w-md border border-gray-100 shadow-2xl overflow-hidden text-gray-800">
-                <div className="p-5 border-b border-gray-100 flex justify-between items-center">
-                    <h2 className="text-xl font-bold text-gray-900">Add New Spool</h2>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer">
-                        <X size={20} />
-                    </button>
-                </div>
+        <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
+            <DialogContent showCloseButton={false} className="w-full max-w-md sm:max-w-md p-0 gap-0">
+                <SheetHeader title={<DialogTitle render={<span />}>Add New Spool</DialogTitle>} onClose={onClose} />
 
-                <form onSubmit={handleSubmit} className="p-6 space-y-4">
+                <form onSubmit={handleSubmit} className="px-6 pt-4 pb-6 space-y-4">
                     <div className="grid grid-cols-2 gap-4">
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Color Name</label>
+                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Color Name</label>
                             <input
                                 type="text"
                                 name="color_name"
                                 value={formData.color_name}
                                 onChange={handleChange}
-                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                className="w-full field"
                                 placeholder="e.g. Galaxy Black"
                                 required
                             />
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Brand</label>
+                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Brand</label>
                             <input
                                 type="text"
                                 name="brand"
                                 value={formData.brand}
                                 onChange={handleChange}
-                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                className="w-full field"
                                 placeholder="e.g. Generic, Hatchbox"
                                 required
                             />
@@ -142,12 +136,12 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
 
                     <div>
                         <div className="flex justify-between items-center mb-1.5">
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">Color Selection</label>
-                            <span className="text-xs font-mono text-gray-400 bg-gray-50 border border-gray-100 rounded-md px-1.5 py-0.5">
+                            <label className="block text-xs font-semibold text-muted-foreground">Color Selection</label>
+                            <span className="text-xs font-mono text-muted-foreground tabular-nums">
                                 {formData.color_hex}
                             </span>
                         </div>
-                        <div className="flex flex-wrap gap-2 p-2 bg-gray-50 border border-gray-200 rounded-xl">
+                        <div className="flex flex-wrap gap-2.5 p-2.5 bg-fill rounded-xl">
                             {COLOR_PRESETS.map((preset) => (
                                 <button
                                     key={preset.name}
@@ -155,8 +149,8 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                                     onClick={() => handlePresetClick(preset)}
                                     className={`w-8 h-8 rounded-full border transition-all relative group/preset cursor-pointer flex items-center justify-center ${
                                         formData.color_hex.toLowerCase() === preset.hex.toLowerCase()
-                                            ? 'ring-2 ring-blue-500 scale-110 border-blue-500 shadow-md'
-                                            : 'border-black/10 hover:scale-105 hover:border-black/30'
+                                            ? 'ring-2 ring-primary ring-offset-2 ring-offset-background border-transparent'
+                                            : 'border-black/10 hover:border-black/30'
                                     }`}
                                     style={{ backgroundColor: preset.hex }}
                                     title={preset.name}
@@ -183,8 +177,8 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                                 onClick={() => customColorRef.current?.click()}
                                 className={`w-8 h-8 rounded-full border transition-all relative cursor-pointer flex items-center justify-center ${
                                     !COLOR_PRESETS.some(p => p.hex.toLowerCase() === formData.color_hex.toLowerCase())
-                                        ? 'ring-2 ring-blue-500 scale-110 border-blue-500 shadow-md'
-                                        : 'border-gray-300 hover:scale-105 hover:border-gray-400 bg-white'
+                                        ? 'ring-2 ring-primary ring-offset-2 ring-offset-background border-transparent'
+                                        : 'border-border hover:border-subtle bg-card'
                                 }`}
                                 style={{
                                     backgroundColor: !COLOR_PRESETS.some(p => p.hex.toLowerCase() === formData.color_hex.toLowerCase()) 
@@ -194,11 +188,11 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                                 title="Custom Color Picker"
                             >
                                 {COLOR_PRESETS.some(p => p.hex.toLowerCase() === formData.color_hex.toLowerCase()) ? (
-                                    <span className="absolute inset-0 rounded-full bg-gradient-to-tr from-pink-500 via-red-500 to-yellow-500 opacity-90 hover:opacity-100 flex items-center justify-center text-white text-xs font-bold font-sans select-none">
+                                    <span className="absolute inset-0 rounded-full bg-gradient-to-tr from-[#ff2d55] via-[#ff3b30] to-[#ff9500] opacity-90 hover:opacity-100 flex items-center justify-center text-white text-xs font-semibold font-sans select-none">
                                         +
                                     </span>
                                 ) : (
-                                    <span className="w-2 h-2 rounded-full bg-white shadow-sm" />
+                                    <span className="w-2 h-2 rounded-full bg-white shadow-card" />
                                 )}
                             </button>
                         </div>
@@ -206,12 +200,12 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
 
                     <div className="grid grid-cols-2 gap-4">
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Material</label>
+                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Material</label>
                             <select
                                 name="material"
                                 value={material}
                                 onChange={handleChange}
-                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                className="w-full field"
                             >
                                 {materials.map(m => (
                                     <option key={m.code} value={m.code}>{m.label}</option>
@@ -219,39 +213,39 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                             </select>
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Price (€)</label>
+                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Price (€)</label>
                             <input
                                 type="number"
                                 step="0.01"
                                 name="price"
                                 value={formData.price}
                                 onChange={handleChange}
-                                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                                className="w-full field"
                                 placeholder="e.g. 19.90"
                             />
                         </div>
                     </div>
 
                     <div>
-                        <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Initial Weight (g)</label>
+                        <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Initial Weight (g)</label>
                         <input
                             type="number"
                             name="initial_weight_grams"
                             value={formData.initial_weight_grams}
                             onChange={handleChange}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all text-sm"
+                            className="w-full field"
                             required
                         />
                     </div>
 
                     {formError && (
-                        <p className="text-xs text-red-500 font-semibold">{formError}</p>
+                        <p className="text-xs text-destructive font-semibold">{formError}</p>
                     )}
 
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full mt-6 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 rounded-xl transition-all shadow-md hover:shadow-lg active:scale-[0.98] flex justify-center items-center cursor-pointer"
+                        className="w-full mt-6 h-11 bg-primary hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed text-primary-foreground text-[15px] font-semibold rounded-xl flex justify-center items-center"
                     >
                         {loading ? (
                             <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -260,8 +254,8 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                         )}
                     </button>
                 </form>
-            </div>
-        </div>
+            </DialogContent>
+        </Dialog>
     );
 };
 

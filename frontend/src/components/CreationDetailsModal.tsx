@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { X, Clock, Scale, Calendar, CheckCircle, XCircle, AlertCircle, Printer as PrinterIcon, FileText, Coins, Sparkles, Pencil } from 'lucide-react';
+import { X, Clock, Scale, CheckCircle, XCircle, AlertCircle, Printer as PrinterIcon, FileText, Coins, Sparkles, Pencil } from 'lucide-react';
 import { api } from '../api/endpoints';
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { PrintJob, Spool, PrintJobSpoolItem } from '../api/endpoints';
 import { UNKNOWN_COLOR, filamentName } from '@/lib/utils';
+import { CloseButton } from './SheetHeader';
+import StatTile from './StatTile';
 
 interface CreationDetailsModalProps {
     isOpen: boolean;
@@ -147,10 +148,10 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
     const firstLetter = title[0]?.toUpperCase() || '?';
 
     const statusConfig = {
-        success: { icon: CheckCircle, color: 'text-emerald-500', bg: 'bg-emerald-500/10', label: 'Success' },
-        failed: { icon: XCircle, color: 'text-red-500', bg: 'bg-red-500/10', label: 'Failed' },
-        cancelled: { icon: AlertCircle, color: 'text-amber-500', bg: 'bg-amber-500/10', label: 'Cancelled' },
-        printing: { icon: Clock, color: 'text-blue-500', bg: 'bg-blue-500/10', label: 'Printing' }
+        success: { icon: CheckCircle, color: 'text-success', bg: 'bg-success/10', label: 'Success' },
+        failed: { icon: XCircle, color: 'text-destructive', bg: 'bg-destructive/10', label: 'Failed' },
+        cancelled: { icon: AlertCircle, color: 'text-warning', bg: 'bg-warning/10', label: 'Cancelled' },
+        printing: { icon: Clock, color: 'text-primary', bg: 'bg-primary/10', label: 'Printing' }
     };
 
     const status = statusConfig[job.status] || statusConfig.success;
@@ -158,7 +159,6 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
 
     // Fallbacks for spool and printer
     const printerName = job.printer_name || 'Unknown Printer';
-    const spoolColorHex = job.spool_color_hex || UNKNOWN_COLOR;
 
     const assignedSpoolIds = new Set(localSpools.map(item => item.spool));
     const availableSpools = spools.filter(s => !assignedSpoolIds.has(s.id));
@@ -174,57 +174,25 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
 
     return (
         <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
-            <DialogContent className="max-w-5xl sm:max-w-5xl p-0 overflow-hidden bg-transparent border-none shadow-none [&>button]:hidden">
+            <DialogContent showCloseButton={false} className="max-w-4xl sm:max-w-4xl p-0 gap-0 overflow-hidden max-h-[calc(100dvh-2rem)]">
                 <DialogTitle className="sr-only">{title} Details</DialogTitle>
-                <motion.div
-                    initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                    className="relative w-full bg-white shadow-2xl rounded-3xl overflow-hidden flex flex-col md:flex-row z-10"
-                >
-                    {/* Close Button */}
-                    <button
-                        onClick={onClose}
-                        className="absolute top-4 right-4 z-20 p-2 text-slate-400 bg-white/80 backdrop-blur-md rounded-full hover:bg-slate-100 hover:text-slate-700 transition-all shadow-sm cursor-pointer"
-                    >
-                        <X size={20} />
-                    </button>
+                <CloseButton onClick={onClose} className="absolute top-4 right-4 z-20" />
 
-                    {/* Left: Image Placeholder Area */}
-                    <div className="w-full md:w-[45%] bg-gradient-to-br from-slate-100 to-slate-200 p-8 flex flex-col items-center justify-center min-h-[300px] md:min-h-[500px] relative overflow-hidden">
-                        {/* Abstract decorative shapes */}
-                        <div className="absolute top-0 left-0 w-full h-full opacity-30 pointer-events-none">
-                            <div className="absolute top-[-10%] left-[-10%] w-64 h-64 rounded-full bg-white blur-3xl mix-blend-overlay"></div>
-                            <div className="absolute bottom-[-10%] right-[-10%] w-64 h-64 rounded-full bg-slate-300 blur-3xl mix-blend-multiply"></div>
+                <div className="flex flex-col md:flex-row min-h-0 overflow-y-auto">
+                    {/* Preview */}
+                    <div className="md:w-[42%] shrink-0 bg-fill p-8 flex flex-col items-center justify-center gap-6 min-h-[260px]">
+                        <div className="w-full max-w-64 aspect-square flex items-center justify-center text-8xl font-semibold text-subtle">
+                            {job.thumbnail ? <img src={job.thumbnail} alt="" className="w-full h-full object-contain" /> : firstLetter}
                         </div>
-
-                        <motion.div
-                            initial={{ scale: 0.8, opacity: 0, rotate: -5 }}
-                            animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                            transition={{ delay: 0.15, type: "spring", bounce: 0.4 }}
-                            className="w-48 h-48 bg-white rounded-3xl shadow-xl flex items-center justify-center text-8xl font-black text-slate-300 z-10 border-4 border-white/50 backdrop-blur-sm"
-                        >
-                            {job.thumbnail ? <img src={job.thumbnail} alt="" className="w-full h-full object-contain p-2" /> : firstLetter}
-                        </motion.div>
-
-                        <motion.div
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.3 }}
-                            className={`mt-8 px-4 py-2 rounded-full flex items-center gap-2 font-semibold text-sm backdrop-blur-md ${status.bg} ${status.color}`}
-                        >
-                            <StatusIcon size={18} />
+                        <div className={`px-3 py-1.5 rounded-full flex items-center gap-1.5 font-medium text-sm ${status.bg} ${status.color}`}>
+                            <StatusIcon size={16} />
                             {status.label}
-                        </motion.div>
+                        </div>
                     </div>
 
-                    {/* Right: Details & Stats */}
-                    <div className="w-full md:w-[55%] p-8 md:p-10 flex flex-col h-full bg-white">
-                        <motion.div
-                            initial={{ opacity: 0, x: 20 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ delay: 0.1 }}
-                        >
+                    {/* Details */}
+                    <div className="flex-1 min-w-0 p-6 md:p-8 space-y-6">
+                        <div className="pr-8">
                             {renaming ? (
                                 <input
                                     autoFocus
@@ -240,297 +208,201 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                                         }
                                     }}
                                     aria-label="Print name"
-                                    className="w-full text-3xl font-extrabold text-slate-900 tracking-tight leading-tight bg-transparent border-b-2 border-blue-500 outline-none pr-10"
+                                    className="w-full text-2xl font-bold leading-tight bg-transparent border-b-2 border-primary outline-none"
                                 />
                             ) : (
-                                <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight leading-tight pr-10">
+                                <h2 className="text-2xl font-bold leading-tight">
                                     {title}
                                     <button
                                         type="button"
                                         onClick={() => setRenaming(true)}
-                                        className="ml-2 p-1.5 align-middle text-slate-300 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                        className="ml-1.5 p-1.5 align-middle text-subtle hover:text-primary hover:bg-fill rounded-lg"
                                         title="Rename"
+                                        aria-label="Rename"
                                     >
-                                        <Pencil size={16} />
+                                        <Pencil size={15} />
                                     </button>
                                 </h2>
                             )}
-                            {renameError && <p className="text-xs font-semibold text-red-500 mt-1">{renameError}</p>}
-                            <div className="flex items-center text-slate-500 mt-3 text-sm font-medium">
-                                <Calendar size={16} className="mr-2 opacity-70" />
-                                {new Date(job.started_at).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-                            </div>
-                        </motion.div>
+                            {renameError && <p className="text-xs font-medium text-destructive mt-1">{renameError}</p>}
+                            <p className="text-muted-foreground mt-1 text-sm">
+                                {new Date(job.started_at).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                            </p>
+                        </div>
 
-                        <div className="w-full h-px bg-slate-100 my-8"></div>
+                        {/* Summary */}
+                        <div className="grid grid-cols-3 gap-3">
+                            <StatTile icon={Clock} label="Duration">{formatDuration(job.duration_seconds)}</StatTile>
+                            <StatTile icon={Scale} label="Material">{job.material_used_g || 0}g</StatTile>
+                            <StatTile icon={Coins} label="Cost">€{(job.cost?.total_cost ?? 0).toFixed(2)}</StatTile>
+                        </div>
 
-                        {/* Info Grid */}
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ delay: 0.2 }}
-                            className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8"
+                        {/* Filament */}
+                        <Section
+                            title="Filament"
+                            action={
+                                <button
+                                    type="button"
+                                    disabled={updating || !job.printer}
+                                    onClick={handleAutoDetectSpool}
+                                    className="text-[13px] font-medium text-primary hover:bg-primary/10 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 px-2 py-0.5 rounded-md"
+                                    title="Scan printer G-code for filament properties"
+                                >
+                                    <Sparkles size={13} />
+                                    Scan
+                                </button>
+                            }
                         >
-                            {/* Printer Info */}
-                            <div className="flex items-start gap-4 p-4 rounded-2xl bg-slate-50/80 border border-slate-100 transition-colors hover:bg-slate-50">
-                                <div className="p-2.5 bg-white rounded-xl shadow-sm text-slate-500">
-                                    <PrinterIcon size={20} />
-                                </div>
-                                <div>
-                                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Printer</p>
-                                    <p className="text-sm font-semibold text-slate-700">{printerName}</p>
-                                </div>
-                            </div>
-
-                            {/* Filament Info */}
-                            <div className="flex items-start gap-4 p-4 rounded-2xl bg-slate-50/80 border border-slate-100 sm:col-span-2 transition-colors hover:bg-slate-50">
-                                <div className="p-2.5 bg-white rounded-xl shadow-sm flex items-center justify-center">
-                                    <div
-                                        className="w-5 h-5 rounded-full shadow-inner ring-2 ring-white"
-                                        style={{ backgroundColor: spoolColorHex }}
-                                    />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex justify-between items-center gap-4 mb-3">
-                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Filament Spools</p>
-                                        <button
-                                            type="button"
-                                            disabled={updating || !job.printer}
-                                            onClick={handleAutoDetectSpool}
-                                            className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:bg-blue-50/80 active:bg-blue-100/80 border border-blue-200/60 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-all duration-200 px-2.5 py-1 rounded-full"
-                                            title="Scan printer G-code for filament properties"
-                                        >
-                                            <Sparkles size={11} className="text-blue-500" />
-                                            <span>Scan</span>
-                                        </button>
-                                    </div>
-
-                                    {/* Multi-spool list */}
-                                    {localSpools.length > 0 ? (
-                                        <div className="space-y-3 mb-4">
-                                            {localSpools.map((item) => (
-                                                <div key={item.id} className="flex items-center justify-between gap-3 bg-white p-2.5 rounded-xl border border-slate-200/60 shadow-sm text-sm">
-                                                    {item.spool !== null ? (
-                                                        <div className="flex items-center gap-2.5 min-w-0">
-                                                            <div
-                                                                className="w-4 h-4 rounded-full shadow-inner flex-shrink-0 ring-1 ring-slate-200"
-                                                                style={{ backgroundColor: item.spool_color_hex || undefined }}
-                                                            />
-                                                            <span className="font-semibold text-slate-700 truncate">
-                                                                {item.spool_name} {item.spool_material} ({item.spool_brand})
-                                                            </span>
-                                                        </div>
-                                                    ) : (
-                                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                                            <div
-                                                                className="w-4 h-4 rounded-full shadow-inner flex-shrink-0 ring-1 ring-slate-200"
-                                                                style={{ backgroundColor: item.slicer_color || UNKNOWN_COLOR }}
-                                                                title="Colour in the G-code"
-                                                            />
-                                                            <div className="min-w-0 flex-1">
-                                                                <span className="block text-xs font-semibold text-amber-700 truncate">
-                                                                    <span className="font-mono">{filamentName(item.slicer_material, item.slicer_color) || 'Filament'}</span>, no spool assigned
-                                                                </span>
-                                                                <select
-                                                                    disabled={updating}
-                                                                    value=""
-                                                                    onChange={(e) => e.target.value && handleAssignSpoolLocal(item.id, Number(e.target.value))}
-                                                                    className="mt-1 text-xs font-semibold text-slate-500 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-2 py-1 outline-none cursor-pointer transition-all w-full disabled:opacity-50"
-                                                                >
-                                                                    <option value="">Assign a spool...</option>
-                                                                    {spools.map(s => (
-                                                                        <option key={s.id} value={s.id}>
-                                                                            {s.color_name} {s.material} ({s.brand})
-                                                                        </option>
-                                                                    ))}
-                                                                </select>
-                                                            </div>
-                                                        </div>
-                                                    )}
-                                                    <div className="flex items-center gap-2 flex-shrink-0">
-                                                        <div className="flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                                            <input
-                                                                type="number"
-                                                                min="0"
-                                                                step="0.1"
-                                                                disabled={updating}
-                                                                value={item.material_used_g}
-                                                                onChange={(e) => {
-                                                                    const val = Math.max(0, Number(e.target.value));
-                                                                    handleUpdateWeightLocal(item.id, val);
-                                                                }}
-                                                                onKeyDown={(e) => (e.key === '-' || e.key === 'e') && e.preventDefault()}
-                                                                className="w-14 bg-transparent text-right font-bold text-slate-700 focus:outline-none text-xs"
-                                                                title="Grams used"
-                                                            />
-                                                            <span className="text-xs font-semibold text-slate-400">g</span>
-                                                        </div>
-                                                        <button
-                                                            type="button"
-                                                            disabled={updating}
-                                                            onClick={() => handleRemoveSpoolLocal(item.id)}
-                                                            className="p-1 text-slate-400 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50"
-                                                            title="Remove spool"
-                                                        >
-                                                            <X size={16} />
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            ))}
+                            {localSpools.map((item) => (
+                                <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                                    {item.spool !== null ? (
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <div
+                                                className="w-4 h-4 rounded-full flex-shrink-0 shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)]"
+                                                style={{ backgroundColor: item.spool_color_hex || undefined }}
+                                            />
+                                            <span className="font-medium text-foreground truncate">
+                                                {item.spool_name} {item.spool_material} <span className="text-muted-foreground font-normal">({item.spool_brand})</span>
+                                            </span>
                                         </div>
                                     ) : (
-                                        <div className="mb-4">
-                                            <select
-                                                disabled={updating}
-                                                value=""
-                                                onChange={(e) => e.target.value && handleAddSpoolLocal(Number(e.target.value))}
-                                                className="text-xs font-semibold text-slate-500 bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-3 py-1.5 outline-none cursor-pointer transition-all w-full disabled:opacity-50"
-                                            >
-                                                <option value="">+ Assign a spool to this print...</option>
-                                                {spools.map(s => (
-                                                    <option key={s.id} value={s.id}>
-                                                        {s.color_name} {s.material} ({s.brand})
-                                                    </option>
-                                                ))}
-                                            </select>
+                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                            <div
+                                                className="w-4 h-4 rounded-full flex-shrink-0 shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)]"
+                                                style={{ backgroundColor: item.slicer_color || UNKNOWN_COLOR }}
+                                                title="Colour in the G-code"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <span className="block text-xs font-medium text-warning truncate">
+                                                    <span className="font-mono">{filamentName(item.slicer_material, item.slicer_color) || 'Filament'}</span>, no spool assigned
+                                                </span>
+                                                <select
+                                                    disabled={updating}
+                                                    value=""
+                                                    onChange={(e) => e.target.value && handleAssignSpoolLocal(item.id, Number(e.target.value))}
+                                                    className="mt-1 w-full field py-1 text-xs"
+                                                >
+                                                    <option value="">Assign a spool…</option>
+                                                    {spools.map(s => (
+                                                        <option key={s.id} value={s.id}>
+                                                            {s.color_name} {s.material} ({s.brand})
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
                                         </div>
                                     )}
-
-                                    {/* Add Spool Dropdown */}
-                                    <div className="flex items-center gap-2 pt-2 border-t border-slate-200/60">
-                                        <select
-                                            disabled={updating || availableSpools.length === 0}
-                                            value=""
-                                            onChange={(e) => e.target.value && handleAddSpoolLocal(Number(e.target.value))}
-                                            className="text-xs font-semibold text-slate-500 bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-3 py-1.5 outline-none cursor-pointer transition-all w-full disabled:opacity-50"
+                                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                                        <div className="flex items-center gap-1 bg-card px-2 py-1 rounded-md shadow-card">
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="0.1"
+                                                disabled={updating}
+                                                value={item.material_used_g}
+                                                onChange={(e) => {
+                                                    const val = Math.max(0, Number(e.target.value));
+                                                    handleUpdateWeightLocal(item.id, val);
+                                                }}
+                                                onKeyDown={(e) => (e.key === '-' || e.key === 'e') && e.preventDefault()}
+                                                className="w-14 bg-transparent text-right font-medium text-foreground tabular-nums focus:outline-none text-xs"
+                                                title="Grams used"
+                                                aria-label="Grams used"
+                                            />
+                                            <span className="text-xs text-muted-foreground">g</span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            disabled={updating}
+                                            onClick={() => handleRemoveSpoolLocal(item.id)}
+                                            className="p-1 text-subtle hover:text-destructive rounded-full hover:bg-destructive/10 disabled:opacity-50"
+                                            title="Remove spool"
+                                            aria-label="Remove spool"
                                         >
-                                            <option value="">
-                                                {availableSpools.length === 0 ? "All available spools assigned" : "+ Add another spool to this print..."}
-                                            </option>
-                                            {availableSpools.map(s => (
-                                                <option key={s.id} value={s.id}>
-                                                    {s.color_name} {s.material} ({s.brand})
-                                                </option>
-                                            ))}
-                                        </select>
-                                        {hasUnsavedChanges && (
-                                            <button
-                                                type="button"
-                                                disabled={updating}
-                                                onClick={handleSaveAllChanges}
-                                                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50 flex-shrink-0"
-                                                title="Save all spool changes"
-                                            >
-                                                Save
-                                            </button>
-                                        )}
+                                            <X size={15} />
+                                        </button>
                                     </div>
-                                    {statusMsg && (
-                                        <p className={`text-xs font-semibold mt-2.5 ${statusMsg.type === 'success' ? 'text-emerald-600' : 'text-red-500'}`}>
-                                            {statusMsg.text}
-                                        </p>
-                                    )}
                                 </div>
-                            </div>
+                            ))}
 
-                            {/* File Info */}
-                            <div className="flex items-start gap-4 p-4 rounded-2xl bg-slate-50/80 border border-slate-100 sm:col-span-2 transition-colors hover:bg-slate-50">
-                                <div className="p-2.5 bg-white rounded-xl shadow-sm text-slate-500">
-                                    <FileText size={20} />
-                                </div>
-                                <div className="overflow-hidden">
-                                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Source File</p>
-                                    <p className="text-sm font-medium text-slate-600 truncate font-mono bg-white px-2 py-1 rounded inline-block border border-slate-200">
-                                        {job.filename || 'Unknown'}
-                                    </p>
-                                </div>
+                            {/* Add a spool */}
+                            <div className="flex items-center gap-2 px-4 py-2.5">
+                                <select
+                                    disabled={updating || availableSpools.length === 0}
+                                    value=""
+                                    onChange={(e) => e.target.value && handleAddSpoolLocal(Number(e.target.value))}
+                                    className="w-full bg-transparent text-sm font-medium text-primary outline-none cursor-pointer disabled:text-subtle disabled:cursor-not-allowed"
+                                >
+                                    <option value="">
+                                        {localSpools.length === 0
+                                            ? 'Assign a Spool…'
+                                            : availableSpools.length === 0 ? 'All available spools assigned' : 'Add Another Spool…'}
+                                    </option>
+                                    {availableSpools.map(s => (
+                                        <option key={s.id} value={s.id}>
+                                            {s.color_name} {s.material} ({s.brand})
+                                        </option>
+                                    ))}
+                                </select>
+                                {hasUnsavedChanges && (
+                                    <button
+                                        type="button"
+                                        disabled={updating}
+                                        onClick={handleSaveAllChanges}
+                                        className="px-3.5 h-7 bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-semibold rounded-full disabled:opacity-50 flex-shrink-0"
+                                        title="Save all spool changes"
+                                    >
+                                        Save
+                                    </button>
+                                )}
                             </div>
+                        </Section>
+                        {statusMsg && (
+                            <p className={`-mt-4 px-4 text-xs font-medium ${statusMsg.type === 'success' ? 'text-success' : 'text-destructive'}`}>
+                                {statusMsg.text}
+                            </p>
+                        )}
 
-                            {/* Cost Breakdown Info */}
+                        {/* Details */}
+                        <Section title="Details">
+                            <Row icon={PrinterIcon} label="Printer">{printerName}</Row>
+                            <Row icon={FileText} label="Source File">
+                                <span className="font-mono text-xs" title={job.filename || undefined}>{job.filename || 'Unknown'}</span>
+                            </Row>
                             {job.cost && (
-                                <div className="flex items-start gap-4 p-4 rounded-2xl bg-slate-50/80 border border-slate-100 sm:col-span-2 transition-colors hover:bg-slate-50">
-                                    <div className="p-2.5 bg-white rounded-xl shadow-sm text-slate-500">
-                                        <Coins size={20} />
-                                    </div>
-                                    <div className="flex-1">
-                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Cost Breakdown</p>
-                                        <div className="grid grid-cols-2 gap-4 text-sm font-medium">
-                                            <div className="flex justify-between text-slate-600 bg-white/55 px-3 py-2 rounded-xl border border-slate-200/50">
-                                                <span>Filament:</span>
-                                                <span className="font-bold text-slate-900">€{job.cost.filament_cost.toFixed(2)}</span>
-                                            </div>
-                                            <div className="flex justify-between text-slate-600 bg-white/55 px-3 py-2 rounded-xl border border-slate-200/50">
-                                                <span>Electricity:</span>
-                                                <span className="font-bold text-slate-900">€{job.cost.electricity_cost.toFixed(2)}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+                                <>
+                                    <Row icon={Coins} label="Filament Cost">€{job.cost.filament_cost.toFixed(2)}</Row>
+                                    <Row icon={Coins} label="Electricity Cost">€{job.cost.electricity_cost.toFixed(2)}</Row>
+                                </>
                             )}
-                        </motion.div>
-
-                        <div className="mt-auto">
-                            <h3 className="text-sm font-bold text-slate-900 mb-4 uppercase tracking-wide">Print Statistics</h3>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                <motion.div
-                                    initial={{ opacity: 0, y: 15 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: 0.3 }}
-                                    className="p-4 rounded-2xl bg-slate-50 border border-slate-100/80 flex flex-col justify-between hover:bg-slate-100/50 transition-colors"
-                                >
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Duration</span>
-                                        <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
-                                            <Clock size={16} />
-                                        </div>
-                                    </div>
-                                    <div className="text-2xl font-extrabold text-slate-800 tracking-tight mt-3">
-                                        {formatDuration(job.duration_seconds)}
-                                    </div>
-                                </motion.div>
-
-                                <motion.div
-                                    initial={{ opacity: 0, y: 15 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: 0.4 }}
-                                    className="p-4 rounded-2xl bg-slate-50 border border-slate-100/80 flex flex-col justify-between hover:bg-slate-100/50 transition-colors"
-                                >
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Material Used</span>
-                                        <div className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg">
-                                            <Scale size={16} />
-                                        </div>
-                                    </div>
-                                    <div className="text-2xl font-extrabold text-slate-800 tracking-tight mt-3 flex items-baseline">
-                                        <span>{job.material_used_g || 0}</span>
-                                        <span className="text-xs font-semibold text-slate-500 ml-0.5">g</span>
-                                    </div>
-                                </motion.div>
-
-                                <motion.div
-                                    initial={{ opacity: 0, y: 15 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: 0.5 }}
-                                    className="p-4 rounded-2xl bg-slate-50 border border-slate-100/80 flex flex-col justify-between hover:bg-slate-100/50 transition-colors"
-                                >
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Cost</span>
-                                        <div className="p-1.5 bg-violet-50 text-violet-600 rounded-lg">
-                                            <Coins size={16} />
-                                        </div>
-                                    </div>
-                                    <div className="text-2xl font-extrabold text-slate-800 tracking-tight mt-3 flex items-baseline">
-                                        <span className="text-sm font-semibold text-slate-500 mr-0.5">€</span>
-                                        <span>{(job.cost?.total_cost ?? 0).toFixed(2)}</span>
-                                    </div>
-                                </motion.div>
-                            </div>
-                        </div>
+                        </Section>
                     </div>
-                </motion.div>
+                </div>
             </DialogContent>
         </Dialog>
     );
 };
+
+// A titled group of rows, separated by hairlines, as in an inset grouped list
+const Section = ({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) => (
+    <section>
+        <div className="flex items-center justify-between px-4 mb-1.5">
+            <h3 className="text-[13px] font-medium text-muted-foreground">{title}</h3>
+            {action}
+        </div>
+        <div className="bg-fill rounded-xl divide-y divide-border">{children}</div>
+    </section>
+);
+
+// A label on the left and its value on the right
+const Row = ({ icon: Icon, label, children }: { icon: React.ElementType; label: string; children: React.ReactNode }) => (
+    <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
+        <span className="flex items-center gap-2 text-muted-foreground shrink-0">
+            <Icon size={15} className="text-subtle" />
+            {label}
+        </span>
+        <span className="font-medium text-foreground truncate tabular-nums">{children}</span>
+    </div>
+);
 
 export default CreationDetailsModal;

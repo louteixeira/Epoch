@@ -55,12 +55,12 @@ const PrinterSlots: React.FC<Props> = ({ printerId, spools }) => {
     };
 
     return (
-        <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-3">
+        <div className="bg-fill p-4 rounded-xl space-y-3">
             <div className="flex items-center gap-3">
-                <Layers className="text-gray-400" size={20} />
+                <Layers className="text-muted-foreground" size={20} />
                 <div>
-                    <span className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Filament Slots</span>
-                    <span className="block text-xs text-gray-500 mt-0.5">
+                    <span className="block text-xs font-medium text-muted-foreground">Filament Slots</span>
+                    <span className="block text-xs text-muted-foreground mt-0.5">
                         {connected
                             ? 'Link each slot to its spool. Linked spools are matched first when prints are imported or estimated.'
                             : "The printer can't be reached, so only the linked slots are shown."}
@@ -73,28 +73,28 @@ const PrinterSlots: React.FC<Props> = ({ printerId, spools }) => {
                     const suggestion = slot.spool === null ? spoolName(slot.suggested_spool) : null;
                     const warning = mismatch(slot);
                     return (
-                        <div key={slot.code} className="bg-white rounded-lg border border-gray-100 px-3 py-2">
+                        <div key={slot.code} className="bg-card rounded-lg px-3 py-2 shadow-card">
                             <div className="flex flex-wrap items-center gap-3">
-                                <span className="w-9 text-xs font-bold text-gray-500 font-mono">{slot.code}</span>
+                                <span className="w-9 text-xs font-medium text-muted-foreground font-mono">{slot.code}</span>
                                 <div className="flex items-center gap-2 w-36">
                                     <div
-                                        className={`w-3.5 h-3.5 rounded-full border border-black/10 ${slot.color ? '' : 'border-dashed border-gray-300'}`}
+                                        className={`w-3.5 h-3.5 rounded-full border border-black/10 ${slot.color ? '' : 'border-dashed border-border'}`}
                                         style={{ backgroundColor: slot.color || undefined }}
                                     />
                                     {slot.material ? (
-                                        <span className="text-sm text-gray-900">
-                                            <span className="font-bold">{slot.material}</span>{' '}
-                                            <span className="text-xs text-gray-400 font-mono">{slot.color}</span>
+                                        <span className="text-sm text-foreground">
+                                            <span className="font-semibold">{slot.material}</span>{' '}
+                                            <span className="text-xs text-subtle font-mono">{slot.color}</span>
                                         </span>
                                     ) : (
-                                        <span className="text-sm text-gray-400">{connected ? 'Empty' : 'Unknown'}</span>
+                                        <span className="text-sm text-subtle">{connected ? 'Empty' : 'Unknown'}</span>
                                     )}
                                 </div>
                                 <select
                                     value={slot.spool ?? ''}
                                     disabled={savingCode === slot.code}
                                     onChange={e => link(slot.code, e.target.value ? Number(e.target.value) : null)}
-                                    className="flex-1 min-w-[140px] bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm focus:ring-2 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all disabled:opacity-50"
+                                    className="flex-1 min-w-[140px] field py-1.5"
                                 >
                                     <option value="">-- No spool linked --</option>
                                     {spools.map(s => (
@@ -105,18 +105,18 @@ const PrinterSlots: React.FC<Props> = ({ printerId, spools }) => {
                                     <button
                                         onClick={() => link(slot.code, slot.suggested_spool)}
                                         disabled={savingCode === slot.code}
-                                        className="text-xs font-bold text-blue-600 hover:text-blue-700 hover:bg-blue-50 border border-blue-200/60 px-2.5 py-1 rounded-full transition-all cursor-pointer disabled:opacity-50"
+                                        className="text-xs font-medium text-primary bg-primary/10 hover:bg-primary/15 px-2.5 py-1 rounded-full disabled:opacity-50"
                                     >
                                         Link {suggestion}
                                     </button>
                                 )}
                             </div>
-                            {warning && <p className="text-xs text-amber-700 font-medium mt-1.5">{warning}</p>}
+                            {warning && <p className="text-xs text-warning font-medium mt-1.5">{warning}</p>}
                         </div>
                     );
                 })}
             </div>
-            {error && <p className="text-xs text-red-500 font-semibold">{error}</p>}
+            {error && <p className="text-xs text-destructive font-semibold">{error}</p>}
         </div>
     );
 };

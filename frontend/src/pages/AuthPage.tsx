@@ -2,7 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../api/auth';
-import { Lock, User, Mail, ArrowRight, Loader2, Zap } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import AppIcon from '../components/AppIcon';
+
+// A row of the grouped field list: borderless, separated from the next by a hairline
+const fieldClass = "w-full h-12 px-4 bg-transparent text-[15px] text-foreground placeholder:text-subtle focus:outline-none";
 
 const AuthPage: React.FC = () => {
     const { login, register } = useAuth();
@@ -50,119 +54,100 @@ const AuthPage: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4 font-sans">
-            <motion.div 
-                initial={{ opacity: 0, y: 20 }}
+        <div className="min-h-dvh flex items-center justify-center bg-background p-5">
+            <motion.div
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, ease: "easeOut" }}
-                className="w-full max-w-md p-8 bg-white border border-gray-200 rounded-3xl shadow-xl shadow-gray-200/50"
+                transition={{ type: 'spring', bounce: 0, duration: 0.5 }}
+                className="w-full max-w-sm"
             >
                 <div className="flex justify-center mb-6">
-                    <div className="h-16 w-16 bg-slate-900 rounded-2xl flex items-center justify-center shadow-md">
-                        <Zap className="text-white w-8 h-8" />
-                    </div>
+                    <AppIcon size={72} />
                 </div>
-                
-                <h2 className="text-3xl font-extrabold text-center text-gray-900 mb-2 tracking-tight">
-                    {isLogin ? 'Welcome back' : 'Set up Epoch'}
-                </h2>
-                <p className="text-center text-gray-500 mb-8 text-sm">
-                    {isLogin ? 'Enter your details to access Epoch.' : 'Create the admin account for this server.'}
+
+                <h1 className="text-3xl font-bold text-center">
+                    {isLogin ? 'Sign in to Epoch' : 'Set Up Epoch'}
+                </h1>
+                <p className="text-center text-muted-foreground mt-2 mb-8">
+                    {isLogin ? 'Your print diary, spools and costs.' : 'Create the admin account for this server.'}
                 </p>
 
-                {error && (
-                    <motion.div 
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        className="bg-red-50 border border-red-100 text-red-600 px-4 py-3 rounded-xl mb-6 text-sm"
-                    >
-                        {error}
-                    </motion.div>
-                )}
+                <form onSubmit={handleSubmit}>
+                    <div className="bg-card rounded-xl shadow-card divide-y divide-border overflow-hidden focus-within:ring-3 focus-within:ring-ring/25">
+                        <input
+                            type="text"
+                            name="username"
+                            aria-label="Username"
+                            autoComplete="username"
+                            value={formData.username}
+                            onChange={handleChange}
+                            className={fieldClass}
+                            placeholder="Username"
+                            required
+                        />
 
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <div className="space-y-1">
-                        <label className="text-gray-600 text-xs font-semibold uppercase tracking-wider ml-1">Username</label>
-                        <div className="relative group">
-                            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-slate-900 transition-colors">
-                                <User size={18} />
-                            </div>
-                            <input
-                                type="text"
-                                name="username"
-                                value={formData.username}
-                                onChange={handleChange}
-                                className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 transition-all"
-                                placeholder="johndoe"
-                                required
-                            />
-                        </div>
-                    </div>
-
-                    <AnimatePresence mode="popLayout">
-                        {!isLogin && (
-                            <motion.div
-                                initial={{ opacity: 0, height: 0, scale: 0.95 }}
-                                animate={{ opacity: 1, height: 'auto', scale: 1 }}
-                                exit={{ opacity: 0, height: 0, scale: 0.95 }}
-                                transition={{ duration: 0.2 }}
-                                className="space-y-1"
-                            >
-                                <label className="text-gray-600 text-xs font-semibold uppercase tracking-wider ml-1">Email</label>
-                                <div className="relative group">
-                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-slate-900 transition-colors">
-                                        <Mail size={18} />
-                                    </div>
+                        <AnimatePresence initial={false}>
+                            {!isLogin && (
+                                <motion.div
+                                    initial={{ opacity: 0, height: 0 }}
+                                    animate={{ opacity: 1, height: 'auto' }}
+                                    exit={{ opacity: 0, height: 0 }}
+                                    transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
+                                >
                                     <input
                                         type="email"
                                         name="email"
+                                        aria-label="Email"
+                                        autoComplete="email"
                                         value={formData.email}
                                         onChange={handleChange}
-                                        className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 transition-all"
-                                        placeholder="john@example.com"
+                                        className={fieldClass}
+                                        placeholder="Email"
                                         required={!isLogin}
                                     />
-                                </div>
-                            </motion.div>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+
+                        <input
+                            type="password"
+                            name="password"
+                            aria-label="Password"
+                            autoComplete={isLogin ? 'current-password' : 'new-password'}
+                            value={formData.password}
+                            onChange={handleChange}
+                            className={fieldClass}
+                            placeholder="Password"
+                            required
+                        />
+                    </div>
+
+                    <AnimatePresence>
+                        {error && (
+                            <motion.p
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: 'auto' }}
+                                exit={{ opacity: 0, height: 0 }}
+                                className="text-destructive text-sm text-center pt-3"
+                            >
+                                {error}
+                            </motion.p>
                         )}
                     </AnimatePresence>
-
-                    <div className="space-y-1">
-                        <label className="text-gray-600 text-xs font-semibold uppercase tracking-wider ml-1">Password</label>
-                        <div className="relative group">
-                            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400 group-focus-within:text-slate-900 transition-colors">
-                                <Lock size={18} />
-                            </div>
-                            <input
-                                type="password"
-                                name="password"
-                                value={formData.password}
-                                onChange={handleChange}
-                                className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 transition-all"
-                                placeholder="••••••••"
-                                required
-                            />
-                        </div>
-                    </div>
 
                     <button
                         type="submit"
                         disabled={isLoading}
-                        className="w-full py-3.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-xl shadow-md flex items-center justify-center transition-all disabled:opacity-70 disabled:cursor-not-allowed group mt-6"
+                        className="w-full h-12 mt-6 bg-primary hover:bg-primary/90 text-primary-foreground text-[15px] font-semibold rounded-xl flex items-center justify-center disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                        {isLoading ? (
-                            <Loader2 className="animate-spin text-white" size={20} />
-                        ) : (
-                            <>
-                                {isLogin ? 'Sign In' : 'Create Account'}
-                                <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
-                            </>
-                        )}
+                        {isLoading
+                            ? <Loader2 className="animate-spin" size={20} />
+                            : isLogin ? 'Sign In' : 'Create Account'}
                     </button>
                 </form>
 
                 {isLogin && (
-                    <p className="mt-8 text-center text-gray-400 text-sm">
+                    <p className="mt-6 text-center text-subtle text-sm">
                         Need an account? Ask your admin to add you.
                     </p>
                 )}

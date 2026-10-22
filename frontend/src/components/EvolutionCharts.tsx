@@ -1,6 +1,11 @@
 import React from 'react';
-import { AreaChart, Area, XAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import type { PrintJobSummary } from '../api/endpoints';
+
+// Grams up to a kilogram, then kilograms: '850 g', '3.1 kg'
+const formatWeight = (grams: number) => grams < 1000 ? `${Math.round(grams)} g` : `${(grams / 1000).toFixed(1)} kg`;
+
+const axisTick = { fill: 'var(--subtle)', fontSize: 11 };
 
 interface EvolutionChartsProps {
     // Successful prints, oldest first
@@ -22,38 +27,36 @@ const EvolutionCharts: React.FC<EvolutionChartsProps> = ({ successes }) => {
     const displayData = data.length > 20 ? data.filter((_, i) => i % Math.ceil(data.length / 20) === 0) : data;
 
     return (
-        <div className="space-y-8">
+        <div className="space-y-6">
             {/* Filament Evolution */}
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-                <h3 className="text-gray-900 font-bold mb-1">Filament Journey</h3>
-                <p className="text-xs text-gray-500 mb-6">Cumulative material usage over time</p>
+            <div className="bg-card p-5 rounded-2xl shadow-card">
+                <h3 className="font-semibold">Filament Journey</h3>
+                <p className="text-[13px] text-muted-foreground mt-0.5 mb-5">Cumulative material usage over time</p>
 
-                <div className="h-48 w-full">
+                <div className="h-52 w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={displayData}>
+                        <AreaChart data={displayData} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
                             <defs>
                                 <linearGradient id="filamentGradient" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor="#059669" stopOpacity={0.1} />
-                                    <stop offset="95%" stopColor="#059669" stopOpacity={0} />
+                                    <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.2} />
+                                    <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
                                 </linearGradient>
                             </defs>
-                            <XAxis dataKey="date" hide />
+                            <CartesianGrid vertical={false} stroke="var(--border)" />
+                            {/* First and last dates, so the span is clear */}
+                            <XAxis dataKey="date" ticks={displayData.length ? [displayData[0].date, displayData[displayData.length - 1].date] : []} interval="preserveStartEnd" axisLine={false} tickLine={false} tick={axisTick} />
+                            <YAxis orientation="right" tickFormatter={formatWeight} axisLine={false} tickLine={false} tick={axisTick} width={48} tickCount={4} />
                             <Tooltip
-                                contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                                formatter={(value) => [formatWeight(Number(value)), 'Filament used']}
+                                separator=": "
+                                contentStyle={{ borderRadius: 12, border: 'none', background: 'var(--popover)', color: 'var(--foreground)', boxShadow: 'var(--shadow-raised)', fontSize: 13 }}
+                                labelStyle={{ color: 'var(--muted-foreground)', marginBottom: 2 }}
+                                itemStyle={{ color: 'var(--foreground)', padding: 0 }}
+                                cursor={{ stroke: 'var(--border)' }}
                             />
-                            <Area type="monotone" dataKey="filament" stroke="#059669" strokeWidth={3} fill="url(#filamentGradient)" />
+                            <Area type="monotone" dataKey="filament" stroke="var(--primary)" strokeWidth={2.5} fill="url(#filamentGradient)" />
                         </AreaChart>
                     </ResponsiveContainer>
-                </div>
-            </div>
-
-            {/* Print Frequency (Using simple line for now) */}
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-                <h3 className="text-gray-900 font-bold mb-1">Productivity</h3>
-                <p className="text-xs text-gray-500 mb-6">Prints per session trend</p>
-                {/* Placeholder for complex trend analysis, re-using filament visually for now but mapped different would depend on more complex backend aggregation */}
-                <div className="h-32 flex items-center justify-center text-gray-400 text-sm italic">
-                    More stats coming soon...
                 </div>
             </div>
         </div>

@@ -1,21 +1,21 @@
-import React, { useState } from 'react';
-import { CheckCircle, XCircle, Clock, Calendar, ChevronRight, Scale, Printer } from 'lucide-react';
+import React from 'react';
+import { CheckCircle, XCircle, Clock, ChevronRight, Scale, Printer } from 'lucide-react';
 import type { PrintJob } from '../api/endpoints';
 
 // Heights of one print and of one day's heading, for working out how many prints fit a screen
-export const TIMELINE_ITEM_HEIGHT = 160;
-export const TIMELINE_DAY_HEIGHT = 69;
+export const TIMELINE_ITEM_HEIGHT = 156;
+export const TIMELINE_DAY_HEIGHT = 68;
 
 interface TimelineProps {
     jobs: PrintJob[];
     onJobClick?: (job: PrintJob) => void;
 }
 
-const TimelineItem = ({ job, isLast, isFirst, onJobClick }: { job: PrintJob; isLast: boolean; isFirst: boolean; onJobClick?: (job: PrintJob) => void }) => {
-    const [isHovered, setIsHovered] = useState(false);
-    const StatusIcon = job.status === 'success' ? CheckCircle : XCircle;
-    const statusColor = job.status === 'success' ? 'text-emerald-500' : 'text-rose-500';
-    const statusBg = job.status === 'success' ? 'bg-emerald-50 border-emerald-100' : 'bg-rose-50 border-rose-100';
+const TimelineItem = ({ job, isLast, onJobClick }: { job: PrintJob; isLast: boolean; onJobClick?: (job: PrintJob) => void }) => {
+    const succeeded = job.status === 'success';
+    const StatusIcon = succeeded ? CheckCircle : XCircle;
+    const statusColor = succeeded ? 'text-success' : 'text-destructive';
+    const statusBg = succeeded ? 'bg-success/10' : 'bg-destructive/10';
 
     // Formatting
     const duration = job.duration_seconds
@@ -25,103 +25,71 @@ const TimelineItem = ({ job, isLast, isFirst, onJobClick }: { job: PrintJob; isL
     const weight = job.material_used_g ? `${job.material_used_g}g` : '0g';
 
     return (
-        <div
-            className="flex gap-6 relative group"
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-        >
+        <div className="flex gap-5 relative">
             {/* Timeline Spine */}
             {!isLast && (
-                <div className="absolute left-[19px] top-10 bottom-0 w-px bg-gray-200 border-l border-dashed border-gray-300" />
+                <div className="absolute left-[19px] top-10 bottom-0 w-px bg-border" />
             )}
 
-            {/* Icon Node */}
-            <div className={`
-                flex-shrink-0 w-10 h-10 rounded-full border-4 border-white shadow-sm flex items-center justify-center z-10 relative
-                transition-all duration-300
-                ${isFirst ? 'scale-110 ring-4 ring-emerald-50' : ''}
-                ${job.status === 'success' ? 'bg-emerald-100' : 'bg-rose-100'}
-            `}>
-                <StatusIcon size={16} className={`
-                    ${job.status === 'success' ? 'text-emerald-600' : 'text-rose-600'}
-                    ${isFirst ? 'animate-pulse' : ''}
-                `} />
-
-                {/* Connector dot for hover effect */}
-                <div className={`
-                    absolute top-1/2 left-full w-6 h-px bg-gray-200 -z-10 transition-all duration-300 origin-left
-                    ${isHovered ? 'w-8 bg-emerald-400 opacity-100' : 'opacity-0 w-0'}
-                `} />
+            {/* Status node */}
+            <div className={`flex-shrink-0 w-10 h-10 rounded-full border-4 border-background flex items-center justify-center z-10 relative ${statusBg}`}>
+                <StatusIcon size={16} className={statusColor} />
             </div>
 
-            {/* Rich Content Card */}
-            <div className={`
-                flex-grow pb-8 transition-all duration-300 transform
-                ${isHovered ? '-translate-x-1' : ''}
-            `}>
-                <div 
+            <div className="flex-grow min-w-0 pb-8">
+                <button
                     onClick={() => onJobClick?.(job)}
-                    className={`
-                    bg-white rounded-2xl border transition-all duration-300 overflow-hidden cursor-pointer
-                    ${isHovered ? 'shadow-md border-emerald-200' : 'shadow-sm border-gray-100'}
-                `}>
+                    className="group w-full text-left bg-card rounded-2xl shadow-card hover:shadow-raised overflow-hidden active:scale-[0.99]"
+                >
                     <div className="flex flex-col sm:flex-row">
-                        {/* Thumbnail / Visual Placeholder */}
-                        <div className={`
-                            w-full sm:w-24 h-24 sm:h-auto flex-shrink-0 flex items-center justify-center
-                            ${statusBg}
-                         `}>
+                        {/* The slicer's preview, or the title's initial */}
+                        <div className="w-full sm:w-24 h-24 sm:h-auto flex-shrink-0 flex items-center justify-center bg-fill">
                             {job.thumbnail ? (
                                 <img src={job.thumbnail} alt="" className="w-full h-24 object-contain p-1.5" />
                             ) : (
-                                <span className={`text-2xl font-bold opacity-40 ${job.status === 'success' ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                <span className="text-2xl font-semibold text-subtle">
                                     {job.print_name ? job.print_name[0] : '?'}
                                 </span>
                             )}
                         </div>
 
                         {/* Details */}
-                        <div className="p-4 flex-grow flex flex-col justify-between">
-                            <div className="flex justify-between items-start mb-2">
-                                <div>
-                                    <h4 className="font-bold text-gray-900 leading-tight text-lg group-hover:text-emerald-700 transition-colors">
+                        <div className="p-4 flex-grow min-w-0 flex flex-col justify-between">
+                            <div className="flex justify-between items-start gap-3 mb-2">
+                                <div className="min-w-0">
+                                    <h4 className="font-semibold text-foreground leading-tight text-[17px] truncate">
                                         {job.print_name || 'Untitled Print'}
                                     </h4>
-                                    <div className="flex items-center space-x-2 mt-1.5">
-                                        <span className={`text-xs font-bold px-2 py-0.5 rounded-full capitalize ${statusBg} ${statusColor}`}>
+                                    <div className="flex items-center gap-2 mt-1.5">
+                                        <span className={`text-xs font-medium px-2 py-0.5 rounded-full capitalize ${statusBg} ${statusColor}`}>
                                             {job.status}
                                         </span>
-                                        <span className="text-xs text-gray-400 flex items-center">
-                                            <Clock size={12} className="mr-1" /> {new Date(job.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                        <span className="text-xs text-muted-foreground tabular-nums">
+                                            {new Date(job.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                         </span>
                                     </div>
                                 </div>
-                                <button className={`
-                                    p-1.5 rounded-full hover:bg-gray-100 text-gray-400 hover:text-emerald-600 transition-colors
-                                    ${isHovered ? 'opacity-100' : 'opacity-0'}
-                                `}>
-                                    <ChevronRight size={18} />
-                                </button>
+                                <ChevronRight size={18} className="shrink-0 text-subtle group-hover:text-muted-foreground" />
                             </div>
 
                             {/* Meta Stats Row */}
-                            <div className="flex items-center gap-4 mt-2 border-t border-gray-50 pt-3">
-                                <div className="flex items-center text-xs font-medium text-gray-500">
-                                    <Clock size={14} className="mr-1.5 text-gray-400" />
+                            <div className="flex items-center gap-4 mt-2 border-t border-border pt-3 text-xs font-medium text-muted-foreground tabular-nums">
+                                <span className="flex items-center">
+                                    <Clock size={14} className="mr-1.5 text-subtle" />
                                     {duration}
-                                </div>
-                                <div className="flex items-center text-xs font-medium text-gray-500">
-                                    <Scale size={14} className="mr-1.5 text-gray-400" />
+                                </span>
+                                <span className="flex items-center">
+                                    <Scale size={14} className="mr-1.5 text-subtle" />
                                     {weight}
-                                </div>
-                                <div className="flex items-center text-xs font-medium text-gray-500">
-                                    <Printer size={14} className="mr-1.5 text-gray-400" />
+                                </span>
+                                <span className="flex items-center">
+                                    <Printer size={14} className="mr-1.5 text-subtle" />
                                     PR-{job.printer}
-                                </div>
+                                </span>
                             </div>
                         </div>
                     </div>
-                </div>
+                </button>
             </div>
         </div>
     );
@@ -143,36 +111,35 @@ const Timeline: React.FC<TimelineProps> = ({ jobs, onJobClick }) => {
         return groups;
     }, {} as Record<string, PrintJob[]>);
 
+    const dates = Object.keys(grouped);
+
     return (
         <div className="space-y-4">
             {Object.entries(grouped).map(([date, dayJobs]) => (
-                <div key={date} className="relative">
-                    <div className="sticky top-0 z-20 bg-gray-50/95 backdrop-blur-sm py-2 mb-4 -mx-2 px-2 border-b border-gray-200/50 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <Calendar size={16} className="text-emerald-600" />
-                            <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wide">{date}</h3>
-                        </div>
-                        <span className="text-xs font-medium text-gray-400">{dayJobs.length} Prints</span>
+                <section key={date} className="relative">
+                    {/* Day heading: content scrolls under it, blurred */}
+                    <div className="sticky top-0 z-20 material py-2 mb-4 -mx-3 px-3 rounded-xl flex items-baseline justify-between">
+                        <h3 className="text-sm font-semibold text-foreground">{date}</h3>
+                        <span className="text-xs text-muted-foreground">{dayJobs.length} {dayJobs.length === 1 ? 'Print' : 'Prints'}</span>
                     </div>
 
-                    <div className="pl-2">
+                    <div>
                         {dayJobs.map((job, idx) => (
                             <TimelineItem
                                 key={job.id}
                                 job={job}
-                                isFirst={idx === 0 && Object.keys(grouped).indexOf(date) === 0}
-                                isLast={idx === dayJobs.length - 1 && Object.keys(grouped).indexOf(date) === Object.keys(grouped).length - 1}
+                                isLast={idx === dayJobs.length - 1 && date === dates[dates.length - 1]}
                                 onJobClick={onJobClick}
                             />
                         ))}
                     </div>
-                </div>
+                </section>
             ))}
 
             {sortedJobs.length === 0 && (
-                <div className="text-center py-16 text-gray-400 bg-white rounded-3xl border border-dashed border-gray-200">
-                    <p className="font-medium">Your diary is waiting for its first story.</p>
-                    <p className="text-sm mt-1">Start a print to begin your timeline.</p>
+                <div className="text-center py-16 px-6 bg-card rounded-2xl shadow-card">
+                    <p className="font-semibold text-foreground">Your diary is waiting for its first story.</p>
+                    <p className="text-sm text-muted-foreground mt-1">Start a print to begin your timeline.</p>
                 </div>
             )}
         </div>
