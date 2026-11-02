@@ -42,6 +42,15 @@ from django.contrib.auth.models import User
 from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 
 
+class HealthView(APIView):
+    """Answers once the server is up; the installed app waits for it before opening its window."""
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        return Response({"ok": True})
+
+
 class RegisterView(generics.CreateAPIView):
     """First-run setup: creates the admin account. Closed once any user exists;
     after that, admins add users through UserListCreateView."""
@@ -364,6 +373,8 @@ class PrinterViewSet(viewsets.ModelViewSet):
                     existing_job.save()
                     updated_count += not is_new
 
+            printer.last_synced_at = timezone.now()
+            printer.save(update_fields=["last_synced_at"])
             unassigned_count = printer.print_jobs.needing_spool().count()
             message = f"Successfully synced history! Imported {imported_count} new print job(s) and updated {updated_count} existing job(s)."
             if unassigned_count:

@@ -14,6 +14,8 @@ from pathlib import Path
 import os
 from dotenv import load_dotenv
 
+from .secret_key import load_secret_key
+
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -22,7 +24,7 @@ DATA_DIR = Path(os.getenv("DATA_DIR", BASE_DIR))
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
-SECRET_KEY = os.getenv("SECRET_KEY")
+SECRET_KEY = os.getenv("SECRET_KEY") or load_secret_key(DATA_DIR)
 
 DEBUG = os.getenv("DEBUG") == "True"
 
@@ -116,10 +118,11 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+# Both can be moved, as in the installed app, where the repo layout isn't there
+STATIC_ROOT = Path(os.getenv("STATIC_ROOT", BASE_DIR / "staticfiles"))
 
 # Built frontend (see Dockerfile); collectstatic copies its JS/CSS into STATIC_ROOT
-FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
+FRONTEND_DIST = Path(os.getenv("FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist"))
 STATICFILES_DIRS = [FRONTEND_DIST] if FRONTEND_DIST.exists() else []
 
 MEDIA_URL = "media/"
@@ -147,7 +150,8 @@ REST_FRAMEWORK = {
 from datetime import timedelta
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+    # The installed app keeps people signed in for longer
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=float(os.getenv("JWT_REFRESH_DAYS", 1))),
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
 

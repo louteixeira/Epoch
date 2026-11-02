@@ -35,6 +35,10 @@ db.sqlite3
 db.sqlite3-journal
 media/
 staticfiles/
+# Written to the data folder (this one in development) when no SECRET_KEY is set
+secret_key
+# serve.py's log and its rotated copies
+logs/
 
 # Testing and Linters
 .coverage

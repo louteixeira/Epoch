@@ -18,6 +18,7 @@ from .views import (
     DiscoverPrintersView,
     MaterialsView,
     EstimateViewSet,
+    HealthView,
 )
 
 
@@ -31,6 +32,7 @@ router.register(r"spools", SpoolViewSet)
 router.register(r"estimates", EstimateViewSet)
 
 urlpatterns = [
+    path("health/", HealthView.as_view(), name="health"),
     path("auth/login/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("auth/login/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("auth/register/", RegisterView.as_view(), name="auth_register"),
