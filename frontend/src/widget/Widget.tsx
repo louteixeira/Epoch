@@ -1,0 +1,234 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppWindow, Loader2, RotateCw } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { api } from '../api/endpoints';
+import type { PrintJob, Printer, Spool } from '../api/endpoints';
+import AppIcon from '../components/AppIcon';
+import { appLink } from '@/lib/links';
+import { openInApp } from '@/lib/shell';
+import { cn, timeAgo } from '@/lib/utils';
+import Attention from './Attention';
+import type { PrinterFilament } from './Attention';
+import EstimateDrop from './EstimateDrop';
+
+// Opening the widget reloads it, but not again within this long (focus and visibility both fire)
+const RELOAD_GAP_MS = 5000;
+// Opening it also syncs printers whose history is older than this, at most once per this long
+const AUTO_SYNC_AFTER_MS = 15 * 60 * 1000;
+// Prints needing a spool shown here; the rest are a link to Creations
+const PRINTS_SHOWN = 3;
+
+interface WidgetData {
+    printers: Printer[];
+    spools: Spool[];
+    needingSpool: PrintJob[];
+    needingSpoolCount: number;
+    lastPrint: PrintJob | null;
+    filament: PrinterFilament[];
+}
+
+const syncable = (printers: Printer[]) => printers.filter(p => p.moonraker_host);
+
+const isStale = (printer: Printer) =>
+    !printer.last_synced_at || Date.now() - new Date(printer.last_synced_at).getTime() > AUTO_SYNC_AFTER_MS;
+
+const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+    <section>
+        <h2 className="px-1 mb-1.5 text-[13px] font-medium text-muted-foreground">{title}</h2>
+        {children}
+    </section>
+);
+
+// When the least recently synced printer was synced, or null if one never was
+const oldestSync = (printers: Printer[]) => {
+    const times = syncable(printers).map(p => p.last_synced_at);
+    if (!times.length || times.some(t => !t)) return null;
+    return times.map(t => new Date(t!).getTime()).reduce((a, b) => Math.min(a, b));
+};
+
+const SyncBar: React.FC<{ data: WidgetData; syncing: boolean; failed: string[]; onSync: () => void }> = ({ data, syncing, failed, onSync }) => {
+    const synced = oldestSync(data.printers);
+    const { lastPrint } = data;
+    return (
+        <div className="px-1 space-y-0.5">
+            <div className="flex items-center justify-between gap-2">
+                <p className={cn('text-xs truncate', failed.length ? 'text-warning font-medium' : 'text-muted-foreground')}>
+                    {syncing ? 'Syncing print history…'
+                        : failed.length ? `Couldn't reach ${failed.join(', ')}`
+                        : synced ? `History synced ${timeAgo(synced)}` : 'History not synced yet'}
+                </p>
+                <button
+                    onClick={onSync}
+                    disabled={syncing}
+                    className="shrink-0 flex items-center gap-1 text-xs font-medium text-primary hover:underline disabled:opacity-50 disabled:no-underline"
+                >
+                    <RotateCw size={12} className={cn(syncing && 'animate-spin')} />
+                    Sync now
+                </button>
+            </div>
+            {lastPrint && (
+                <button
+                    onClick={() => openInApp(appLink('creations'))}
+                    className="block w-full text-left text-xs text-subtle truncate hover:text-muted-foreground"
+                >
+                    Last print: {lastPrint.print_name}
+                    {lastPrint.cost && ` · €${lastPrint.cost.total_cost.toFixed(2)}`} · {timeAgo(lastPrint.started_at)}
+                </button>
+            )}
+        </div>
+    );
+};
+
+// The tray widget: what in Epoch needs you, whether the history is up to date, and a
+// quick cost for a file you just downloaded. Uses the same API as the rest of the app.
+const Widget: React.FC = () => {
+    const { isAuthenticated, isLoading } = useAuth();
+    const [data, setData] = useState<WidgetData | null>(null);
+    const [error, setError] = useState('');
+    const [syncing, setSyncing] = useState(false);
+    const [failed, setFailed] = useState<string[]>([]);
+    const lastLoad = useRef(0);
+    const lastAutoSync = useRef(0);
+    const syncingRef = useRef(false);
+
+    const load = useCallback(async () => {
+        lastLoad.current = Date.now();
+        try {
+            const [printers, spools, needing, latest] = await Promise.all([
+                api.getPrinters(),
+                api.getSpools(),
+                api.getPrintJobsPage(1, PRINTS_SHOWN, { outcome: 'SUCCESS', needs_spool: true }),
+                api.getPrintJobsPage(1, 1),
+            ]);
+            // Each printer is asked what's loaded; one that's off can't report problems
+            const filament = await Promise.all(printers.map(async printer => {
+                const base = { printerId: printer.id, printerName: printer.name };
+                try {
+                    return { ...base, ...(await api.getPrinterSlots(printer.id)) };
+                } catch {
+                    return { ...base, connected: false, slots: [] };
+                }
+            }));
+            const loaded = {
+                printers, spools, filament,
+                needingSpool: needing.results,
+                needingSpoolCount: needing.count,
+                lastPrint: latest.results[0] ?? null,
+            };
+            setData(loaded);
+            setError('');
+            return loaded;
+        } catch {
+            setError("Couldn't load Epoch's data.");
+            return null;
+        }
+    }, []);
+
+    const sync = useCallback(async (printers: Printer[]) => {
+        if (syncingRef.current || !printers.length) return;
+        syncingRef.current = true;
+        setSyncing(true);
+        const unreachable: string[] = [];
+        // One at a time: each sync reads files from its printer
+        for (const printer of printers) {
+            try {
+                await api.syncPrinterHistory(printer.id);
+            } catch {
+                unreachable.push(printer.name);
+            }
+        }
+        setFailed(unreachable);
+        syncingRef.current = false;
+        setSyncing(false);
+        await load();
+    }, [load]);
+
+    const open = useCallback(async () => {
+        const loaded = await load();
+        if (!loaded || Date.now() - lastAutoSync.current < AUTO_SYNC_AFTER_MS) return;
+        const stale = syncable(loaded.printers).filter(isStale);
+        if (stale.length) {
+            lastAutoSync.current = Date.now();
+            sync(stale);
+        }
+    }, [load, sync]);
+
+    useEffect(() => {
+        if (!isAuthenticated) return;
+        // Loads on opening; state is only set once the requests come back
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        open();
+        // The widget is hidden, not closed, between uses: reload when it comes back, never while hidden
+        const onShow = () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastLoad.current > RELOAD_GAP_MS) open();
+        };
+        window.addEventListener('focus', onShow);
+        document.addEventListener('visibilitychange', onShow);
+        return () => {
+            window.removeEventListener('focus', onShow);
+            document.removeEventListener('visibilitychange', onShow);
+        };
+    }, [isAuthenticated, open]);
+
+    return (
+        <div className="h-dvh flex flex-col bg-background text-foreground select-none">
+            <header className="shrink-0 h-12 px-3 flex items-center gap-2 material border-b border-border">
+                <AppIcon size={22} />
+                <span className="text-[15px] font-semibold flex-1">Epoch</span>
+                <button
+                    onClick={() => openInApp()}
+                    title="Open Epoch"
+                    aria-label="Open Epoch"
+                    className="p-1.5 rounded-md text-muted-foreground hover:bg-fill hover:text-foreground"
+                >
+                    <AppWindow size={16} strokeWidth={1.75} />
+                </button>
+            </header>
+
+            {isLoading || (isAuthenticated && !data && !error) ? (
+                <div className="flex-1 flex items-center justify-center">
+                    <Loader2 className="animate-spin text-subtle" size={24} />
+                </div>
+            ) : !isAuthenticated ? (
+                <div className="flex-1 flex flex-col items-center justify-center gap-3 px-8 text-center">
+                    <AppIcon size={48} />
+                    <p className="text-sm text-muted-foreground">Sign in to Epoch to see what needs you here.</p>
+                    <button
+                        onClick={() => openInApp()}
+                        className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90"
+                    >
+                        Open Epoch to sign in
+                    </button>
+                </div>
+            ) : (
+                <main className="flex-1 min-h-0 overflow-y-auto [scrollbar-width:thin] px-3 py-3 space-y-4">
+                    {error && <p className="px-1 text-xs font-medium text-destructive">{error}</p>}
+                    {data && (
+                        <>
+                            {syncable(data.printers).length > 0 && (
+                                <SyncBar data={data} syncing={syncing} failed={failed} onSync={() => sync(syncable(data.printers))} />
+                            )}
+                            {data.printers.length === 0 && (
+                                <p className="px-1 text-sm text-subtle">Add a printer in Epoch's settings to import its prints.</p>
+                            )}
+                            <Section title="Needs Attention">
+                                <Attention
+                                    needingSpool={data.needingSpool}
+                                    needingSpoolCount={data.needingSpoolCount}
+                                    spools={data.spools}
+                                    filament={data.filament}
+                                    onChanged={load}
+                                />
+                            </Section>
+                            <Section title="Estimate a Print">
+                                <EstimateDrop printer={data.printers[0] ?? null} />
+                            </Section>
+                        </>
+                    )}
+                </main>
+            )}
+        </div>
+    );
+};
+
+export default Widget;
