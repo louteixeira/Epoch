@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "splash",
+  "description": "The starting-up page bundled with the app, shown in the main window until the server answers",
+  "windows": ["main"],
+  "permissions": ["allow-startup-error", "allow-open-log"]
+}

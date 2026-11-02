@@ -85,10 +85,19 @@ class PrintJobSpoolSerializer(serializers.ModelSerializer):
     spool_material = serializers.CharField(source="spool.material", read_only=True, allow_null=True)
     spool_color_hex = serializers.CharField(source="spool.color_hex", read_only=True, allow_null=True)
     spool_brand = serializers.CharField(source="spool.brand", read_only=True, allow_null=True)
+    # For filament without a spool: the one that matches it best now, as the inventory may
+    # have changed since the print was imported
+    suggested_spool = serializers.SerializerMethodField()
 
     class Meta:
         model = PrintJobSpool
         fields = "__all__"
+
+    def get_suggested_spool(self, obj):
+        if obj.spool_id:
+            return None
+        match = Spool.objects.best_match(obj.slicer_material, obj.slicer_color, obj.print_job.printer)
+        return match.id if match else None
 
 
 class PrintJobSerializer(serializers.ModelSerializer):

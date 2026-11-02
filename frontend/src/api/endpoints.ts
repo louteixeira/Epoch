@@ -11,6 +11,7 @@ export interface Printer {
     mounted_spool: number | null;
     power_rating_watts: number;
     electricity_cost_per_kwh: number;
+    last_synced_at: string | null; // when its history was last imported
 }
 
 export interface Material {
@@ -52,6 +53,7 @@ export interface PrintJobSpoolItem {
     slicer_material: string;
     slicer_color: string;
     material_used_g: number;
+    suggested_spool: number | null; // without a spool: the one that matches best now
 }
 
 export interface PrintJob {

@@ -8,6 +8,7 @@ import CreationDetailsModal from '../components/CreationDetailsModal';
 import Pager from '../components/Pager';
 import { useFittedPageSize } from '../hooks/useFittedPageSize';
 import { revealTop } from '@/lib/utils';
+import { NEEDS_SPOOL_VIEW } from '@/lib/links';
 import { usePagedPrintJobs } from '../hooks/usePagedPrintJobs';
 import { Card } from "@/components/ui/card";
 import PageHeader from '../components/PageHeader';
@@ -88,8 +89,9 @@ const fitGallery = (gallery: HTMLElement, height: number) => {
     return rows * columns.length - 1;
 };
 
-const Creations: React.FC = () => {
-    const [needsSpoolOnly, setNeedsSpoolOnly] = useState(false);
+// needsSpoolOnly: open on the prints still missing a spool, as when the widget links here
+const Creations: React.FC<{ needsSpoolOnly?: boolean }> = ({ needsSpoolOnly: initialNeedsSpool = false }) => {
+    const [needsSpoolOnly, setNeedsSpoolOnly] = useState(initialNeedsSpool);
     const [summary, setSummary] = useState<PrintJobSummary | null>(null);
     const [summaryLoaded, setSummaryLoaded] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -162,7 +164,7 @@ const Creations: React.FC = () => {
 
     const filters = [
         { value: 'all', label: `All (${summary?.successful_jobs ?? 0})` },
-        { value: 'needs-spool', label: `Needs Spool (${needingSpool})` },
+        { value: NEEDS_SPOOL_VIEW, label: `Needs Spool (${needingSpool})` },
     ];
 
     return (
@@ -174,8 +176,8 @@ const Creations: React.FC = () => {
                 {needingSpool > 0 && (
                     <SegmentedControl
                         segments={filters}
-                        value={showNeedsSpoolOnly ? 'needs-spool' : 'all'}
-                        onChange={value => setNeedsSpoolOnly(value === 'needs-spool')}
+                        value={showNeedsSpoolOnly ? NEEDS_SPOOL_VIEW : 'all'}
+                        onChange={value => setNeedsSpoolOnly(value === NEEDS_SPOOL_VIEW)}
                     />
                 )}
 

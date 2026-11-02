@@ -7,6 +7,7 @@ import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
 import PageHeader from '../components/PageHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import AddTile from '../components/AddTile';
+import RemainingBar from '../components/RemainingBar';
 
 // Can't clash with a material code: those are all upper case
 const ARCHIVED_TAB = 'Archived';
@@ -16,7 +17,6 @@ const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id
     // Ensure we handle defaults safely
     const initial = spool.weight_initial_g || 1000;
     const remaining = spool.weight_remaining_g || 0;
-    const percentage = Math.min(100, Math.max(0, (remaining / initial) * 100));
 
     return (
         <div className={`group bg-card rounded-2xl p-5 shadow-card hover:shadow-raised transition-shadow duration-200 relative ${spool.archived_at ? 'opacity-70 hover:opacity-100' : ''}`}>
@@ -65,12 +65,7 @@ const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id
                     <span className="text-muted-foreground">Remaining</span>
                     <span className="text-foreground">{remaining.toFixed(0)} / {initial.toFixed(0)}g</span>
                 </div>
-                <div className="h-1.5 w-full bg-fill rounded-full overflow-hidden">
-                    <div
-                        className={`h-full rounded-full ${percentage < 20 ? 'bg-destructive' : 'bg-success'}`}
-                        style={{ width: `${percentage}%` }}
-                    />
-                </div>
+                <RemainingBar remaining={remaining} initial={initial} />
             </div>
         </div>
     );

@@ -94,6 +94,7 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
             spool_brand: spoolObj.brand,
             slicer_material: '',
             slicer_color: '',
+            suggested_spool: null,
             material_used_g: localSpools.length === 0 ? (job?.material_used_g || 0) : 0,
         };
         setLocalSpools(prev => [...prev, newItem]);
