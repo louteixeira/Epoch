@@ -62,3 +62,16 @@ class MultiPrinterSyncTests(APITestCase):
         self.sync(self.voron)
         self.assertEqual(self.sync(self.voron)["imported_count"], 0)
         self.assertEqual(PrintJob.objects.filter(printer=self.voron).count(), 1)
+
+    def test_a_sync_records_when_it_ran(self):
+        self.assertIsNone(self.client.get(f"/api/printers/{self.voron.id}/").data["last_synced_at"])
+        self.sync(self.voron)
+        self.assertIsNotNone(self.client.get(f"/api/printers/{self.voron.id}/").data["last_synced_at"])
+        self.assertIsNone(self.client.get(f"/api/printers/{self.ender.id}/").data["last_synced_at"])
+
+    def test_a_failed_sync_records_nothing(self):
+        failing = MagicMock(status_code=500, text="down")
+        with patch("portfolio.views.requests.get", return_value=failing):
+            self.client.post(f"/api/printers/{self.voron.id}/sync_history/")
+        self.voron.refresh_from_db()
+        self.assertIsNone(self.voron.last_synced_at)

@@ -43,6 +43,10 @@ class Printer(models.Model):
         help_text="Filament spool currently loaded in the printer"
     )
 
+    last_synced_at = models.DateTimeField(
+        null=True, blank=True, editable=False, help_text="When its print history was last imported"
+    )
+
     @property
     def moonraker_url(self):
         """Base URL of the printer's Moonraker API; hosts without a scheme are plain http."""

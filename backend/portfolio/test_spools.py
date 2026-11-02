@@ -432,3 +432,41 @@ class PrinterSlotTests(SpoolTestCase):
             {"code": "lane 10", "material": "PLA", "color": "#FFFFFF", "spool": self.white.id, "suggested_spool": self.white.id},
         ])
         self.assertEqual(Spool.objects.best_match("PLA", "#FEFEFE", printer=self.printer), self.white)
+
+
+class SuggestedSpoolTests(SpoolTestCase):
+    def setUp(self):
+        super().setUp()
+        self.job = PrintJob.objects.create(title="Benchy", filename="benchy.gcode", printer=self.printer)
+
+    def spools(self):
+        return self.client.get(f"/api/print-jobs/{self.job.id}/").data["spools"]
+
+    def test_filament_without_a_spool_gets_the_best_match(self):
+        PrintJobSpool.objects.create(print_job=self.job, slicer_material="PLA", slicer_color="#7C3AED", material_used_g=12)
+        self.assertEqual(self.spools()[0]["suggested_spool"], self.violet.id)
+
+    def test_a_spool_added_after_the_import_is_suggested(self):
+        PrintJobSpool.objects.create(print_job=self.job, slicer_material="PETG", slicer_color="#FF8000", material_used_g=12)
+        self.assertIsNone(self.spools()[0]["suggested_spool"])
+        orange = Spool.objects.create(material="PETG", color_hex="#FF8000", color_name="Orange")
+        self.assertEqual(self.spools()[0]["suggested_spool"], orange.id)
+
+    def test_filament_with_a_spool_has_no_suggestion(self):
+        PrintJobSpool.objects.create(print_job=self.job, spool=self.white, slicer_material="PLA", slicer_color="#7C3AED", material_used_g=12)
+        self.assertIsNone(self.spools()[0]["suggested_spool"])
+
+
+class TrueBlackMigrationTests(APITestCase):
+    def test_old_black_preset_becomes_black(self):
+        from importlib import import_module
+        from django.apps import apps
+
+        migration = import_module("portfolio.migrations.0021_true_black_spools")
+        old = Spool.objects.create(material="PLA", color_hex="#1F2937", color_name="Black")
+        grey = Spool.objects.create(material="PLA", color_hex="#6b7280", color_name="Grey")
+        migration.true_black(apps, None)
+        old.refresh_from_db()
+        grey.refresh_from_db()
+        self.assertEqual(old.color_hex, "#000000")
+        self.assertEqual(grey.color_hex, "#6b7280")
