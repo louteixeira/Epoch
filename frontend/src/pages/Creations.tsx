@@ -3,7 +3,7 @@ import { api } from '../api/endpoints';
 import type { PrintJob, PrintJobSummary } from '../api/endpoints';
 import { Clock, CheckCircle, Trash2 } from 'lucide-react';
 import AddCreationModal from '../components/AddCreationModal';
-import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
+import ConfirmationModal from '../components/ConfirmationModal';
 import CreationDetailsModal from '../components/CreationDetailsModal';
 import Pager from '../components/Pager';
 import { useFittedPageSize } from '../hooks/useFittedPageSize';
@@ -220,7 +220,7 @@ const Creations: React.FC<{ needsSpoolOnly?: boolean }> = ({ needsSpoolOnly: ini
                 onCreationAdded={fetchCreations}
             />
 
-            <DeleteConfirmationModal
+            <ConfirmationModal
                 isOpen={isDeleteModalOpen}
                 onClose={() => setIsDeleteModalOpen(false)}
                 onConfirm={handleDeleteConfirm}

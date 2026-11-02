@@ -3,7 +3,7 @@ import { Search, Trash2, ArchiveRestore } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { Material, Spool } from '../api/endpoints';
 import AddSpoolModal from '../components/AddSpoolModal';
-import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
+import ConfirmationModal from '../components/ConfirmationModal';
 import PageHeader from '../components/PageHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import AddTile from '../components/AddTile';
@@ -200,7 +200,7 @@ const Inventory: React.FC = () => {
                 materials={materials}
             />
 
-            <DeleteConfirmationModal
+            <ConfirmationModal
                 isOpen={isDeleteModalOpen}
                 onClose={() => setIsDeleteModalOpen(false)}
                 onConfirm={handleDeleteConfirm}

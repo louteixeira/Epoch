@@ -7,6 +7,7 @@ import PageHeader from '../components/PageHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import StatTile from '../components/StatTile';
 import EstimateSourceBadge from '../components/EstimateSourceBadge';
+import ConfirmationModal from '../components/ConfirmationModal';
 import { UNKNOWN_COLOR } from '@/lib/utils';
 import { errorMessage, formatDuration, trimGcode, uploadProblem } from '@/lib/estimates';
 
@@ -81,6 +82,9 @@ const Estimator: React.FC<{ openId?: number | null }> = ({ openId }) => {
     const [updating, setUpdating] = useState(false);
     const [dragging, setDragging] = useState(false);
     const [error, setError] = useState('');
+    const [deleteTarget, setDeleteTarget] = useState<Estimate | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
 
     useEffect(() => {
         Promise.all([api.getPrinters(), api.getSpools(), api.getEstimates()])
@@ -163,18 +167,28 @@ const Estimator: React.FC<{ openId?: number | null }> = ({ openId }) => {
         setCurrent(prev => (prev?.id === id ? null : prev));
     };
 
-    const deleteEstimate = async (id: number) => {
-        setError('');
+    const askToDelete = (estimate: Estimate) => {
+        setDeleteError('');
+        setDeleteTarget(estimate);
+    };
+
+    const deleteEstimate = async () => {
+        if (!deleteTarget) return;
+        setDeleting(true);
+        setDeleteError('');
         try {
-            await api.deleteEstimate(id);
+            await api.deleteEstimate(deleteTarget.id);
         } catch (err) {
             // Already gone (another tab, or a double click): removing it is all that's left to do
             if (!isNotFound(err)) {
-                setError(errorMessage(err, 'Could not delete the estimate.'));
+                setDeleteError(errorMessage(err, 'Could not delete the estimate.'));
+                setDeleting(false);
                 return;
             }
         }
-        removeEstimate(id);
+        removeEstimate(deleteTarget.id);
+        setDeleting(false);
+        setDeleteTarget(null);
     };
 
     if (loading) return <div className="p-8 text-center text-muted-foreground">Loading estimator…</div>;
@@ -378,7 +392,7 @@ const Estimator: React.FC<{ openId?: number | null }> = ({ openId }) => {
                                         </p>
                                     </button>
                                     <button
-                                        onClick={() => deleteEstimate(estimate.id)}
+                                        onClick={() => askToDelete(estimate)}
                                         className="p-1.5 rounded-full text-subtle hover:text-destructive hover:bg-destructive/10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                                         title="Delete estimate"
                                         aria-label="Delete estimate"
@@ -391,6 +405,16 @@ const Estimator: React.FC<{ openId?: number | null }> = ({ openId }) => {
                     )}
                 </aside>
             </div>
+
+            <ConfirmationModal
+                isOpen={deleteTarget !== null}
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={deleteEstimate}
+                title="Delete Estimate"
+                message="Are you sure you want to delete this estimate? You'll need to upload the file again to get it back."
+                loading={deleting}
+                error={deleteError}
+            />
         </div>
     );
 };

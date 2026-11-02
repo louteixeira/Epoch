@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Trash2 } from 'lucide-react';
+import { AlertTriangle, LogOut, Trash2 } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -9,24 +9,29 @@ import {
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog"
 
-interface DeleteConfirmationModalProps {
+interface ConfirmationModalProps {
     isOpen: boolean;
     onClose: () => void;
     onConfirm: () => void;
     title: string;
     message: string;
     warningMessage?: string;
+    // Defaults suit deleting something, the most common use
+    confirmLabel?: string;
+    icon?: React.ElementType;
     loading?: boolean;
     error?: string;
 }
 
-const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
+const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     isOpen,
     onClose,
     onConfirm,
     title,
     message,
     warningMessage,
+    confirmLabel = 'Delete',
+    icon: Icon = Trash2,
     loading = false,
     error,
 }) => {
@@ -35,7 +40,7 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
             <AlertDialogContent className="w-full max-w-sm sm:max-w-sm p-6 gap-0">
                 <AlertDialogHeader className="place-items-center text-center sm:group-data-[size=default]/alert-dialog-content:place-items-center sm:group-data-[size=default]/alert-dialog-content:text-center gap-2">
                     <div className="w-12 h-12 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mb-1">
-                        <Trash2 size={22} />
+                        <Icon size={22} />
                     </div>
                     <AlertDialogTitle className="text-lg font-semibold m-0">{title}</AlertDialogTitle>
                     <AlertDialogDescription className="text-muted-foreground text-sm leading-relaxed m-0">
@@ -59,6 +64,7 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
                         type="button"
                         onClick={onClose}
                         disabled={loading}
+                        autoFocus
                         className="flex-1 h-11 bg-fill hover:bg-fill-strong disabled:opacity-50 text-foreground font-medium rounded-xl text-[15px]"
                     >
                         Cancel
@@ -72,7 +78,7 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
                         {loading ? (
                             <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                         ) : (
-                            'Delete'
+                            confirmLabel
                         )}
                     </button>
                 </AlertDialogFooter>
@@ -81,4 +87,15 @@ const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = ({
     );
 };
 
-export default DeleteConfirmationModal;
+// Shared by the sidebar and the narrow-screen Settings page, which both have a Sign Out button
+export const SignOutConfirmation: React.FC<Pick<ConfirmationModalProps, 'isOpen' | 'onClose' | 'onConfirm'>> = props => (
+    <ConfirmationModal
+        {...props}
+        title="Sign out?"
+        message="You'll need your username and password to sign back in."
+        confirmLabel="Sign Out"
+        icon={LogOut}
+    />
+);
+
+export default ConfirmationModal;

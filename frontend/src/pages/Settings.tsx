@@ -5,7 +5,7 @@ import {
     Plus, Trash2, Wifi, RefreshCw,
     CheckCircle2, AlertTriangle, Save, Loader2, Disc, ChevronDown, ChevronRight, LogOut
 } from 'lucide-react';
-import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
+import ConfirmationModal, { SignOutConfirmation } from '../components/ConfirmationModal';
 import PrinterSlots from '../components/PrinterSlots';
 import UserManagement from '../components/UserManagement';
 import PageHeader from '../components/PageHeader';
@@ -14,6 +14,7 @@ import { useAuth } from '../context/AuthContext';
 
 const SettingsPage: React.FC = () => {
     const { user, logout } = useAuth();
+    const [isSignOutOpen, setIsSignOutOpen] = useState(false);
     const [printers, setPrinters] = useState<Printer[]>([]);
     const [spools, setSpools] = useState<Spool[]>([]);
     const [loading, setLoading] = useState(true);
@@ -260,12 +261,13 @@ const SettingsPage: React.FC = () => {
                 {/* Wide screens have these in the sidebar; the tab bar has no room for them */}
                 <ThemeToggle className="md:hidden" />
                 <button
-                    onClick={() => logout()}
+                    onClick={() => setIsSignOutOpen(true)}
                     className="md:hidden h-9 px-4 bg-fill hover:bg-fill-strong text-destructive font-medium rounded-lg flex items-center gap-1.5 text-sm"
                 >
                     <LogOut size={16} /> Sign Out
                 </button>
             </PageHeader>
+            <SignOutConfirmation isOpen={isSignOutOpen} onClose={() => setIsSignOutOpen(false)} onConfirm={logout} />
 
             {/* Printers Section */}
             <div className="space-y-6">
@@ -688,7 +690,7 @@ const SettingsPage: React.FC = () => {
             {/* Users Section (admins only) */}
             {user?.is_staff && <UserManagement />}
 
-            <DeleteConfirmationModal
+            <ConfirmationModal
                 isOpen={isDeleteModalOpen}
                 onClose={() => setIsDeleteModalOpen(false)}
                 onConfirm={handleDeleteConfirm}
