@@ -74,19 +74,42 @@ export interface PrintJob {
     spool_color_hex?: string;
     needs_spool?: boolean;
     thumbnail?: string | null; // the slicer's preview picture
-    cost?: {
-        filament_cost: number;
-        electricity_cost: number;
-        total_cost: number;
-    };
+    cost?: CostBreakdown;
+    print: number | null; // the print this job is part of
+    print_title: string | null;
+    // For a job in no print: the print it looks like part of, or a new one with
+    // the other jobs it looks related to (print is then null)
+    print_suggestion: { print: number | null; name: string; other_jobs: number } | null;
 }
 
-export interface PrintJobPage {
+// One printed thing, made by one or more jobs; its totals count every job, failed ones too
+export interface Print {
+    id: number;
+    name: string;
+    description: string | null;
+    job_count: number;
+    successful_jobs: number;
+    print_time_seconds: number;
+    material_used_g: number;
+    cost: CostBreakdown;
+    thumbnail: string | null;
+    first_started_at: string | null;
+    last_started_at: string | null;
+    needs_spool: boolean; // one of its successful jobs has filament without a spool
+}
+
+// One page of a list, as the server pages it
+export interface Page<T> {
     count: number;
     page: number;
     total_pages: number;
-    results: PrintJob[];
+    results: T[];
 }
+
+export type PrintJobPage = Page<PrintJob>;
+
+// A card in the Creations gallery: a print, or a job that's in no print
+export type GalleryCard = { type: 'print'; print: Print } | { type: 'job'; job: PrintJob };
 
 export interface PrintJobFilters {
     outcome?: 'SUCCESS';
@@ -97,7 +120,8 @@ export interface PrintJobFilters {
 export interface PrintJobSummary {
     total_jobs: number;
     successful_jobs: number;
-    successful_needing_spool: number;
+    gallery_cards: number; // the Creations gallery's cards
+    gallery_cards_needing_spool: number;
     print_time_seconds: number;
     material_used_g: number;
     successes: { started_at: string; material_used_g: number }[];
@@ -230,6 +254,14 @@ export const api = {
         const response = await client.get<PrintJobSummary>('/print-jobs/summary/');
         return response.data;
     },
+    // One page of the Creations gallery, the most recently printed first;
+    // search keeps the cards whose name has every word of it
+    getGalleryPage: async (page: number, pageSize: number, needsSpool = false, search = '') => {
+        const response = await client.get<Page<GalleryCard>>('/print-jobs/gallery/', {
+            params: { page, page_size: pageSize, needs_spool: needsSpool ? 1 : undefined, search: search || undefined },
+        });
+        return response.data;
+    },
     getPrintJobs: async () => {
         const response = await client.get<any[]>('/print-jobs/');
         return response.data;
@@ -238,8 +270,56 @@ export const api = {
         const response = await client.post<PrintJob>('/print-jobs/', jobData);
         return response.data;
     },
+    getPrintJob: async (id: number) => {
+        const response = await client.get<PrintJob>(`/print-jobs/${id}/`);
+        return response.data;
+    },
+    // Prints, the most recently printed first
     getPrints: async () => {
-        const response = await client.get<any[]>('/prints/');
+        const response = await client.get<Print[]>('/prints/');
+        return response.data;
+    },
+    // A print, or null when it's gone (its last job was taken out)
+    getPrint: async (id: number) => {
+        const response = await client.get<Print>(`/prints/${id}/`, { validateStatus: s => s === 200 || s === 404 });
+        return response.status === 404 ? null : response.data;
+    },
+    // The jobs that make a print, newest first
+    getJobsOfPrint: async (id: number) => {
+        const response = await client.get<PrintJob[]>('/print-jobs/', { params: { print: id } });
+        return response.data;
+    },
+    // Groups jobs into a new print, named after the first of them unless given a name
+    createPrint: async (jobIds: number[], name?: string) => {
+        const response = await client.post<Print>('/prints/', { job_ids: jobIds, name });
+        return response.data;
+    },
+    renamePrint: async (id: number, name: string) => {
+        const response = await client.patch<Print>(`/prints/${id}/`, { name });
+        return response.data;
+    },
+    // Adds jobs to a print; the jobs of the prints named merge in, and those prints go
+    addJobsToPrint: async (id: number, jobIds: number[], printIds: number[] = []) => {
+        const response = await client.post<Print>(`/prints/${id}/add_jobs/`, { job_ids: jobIds, print_ids: printIds });
+        return response.data;
+    },
+    // Taking out the last job ungroups the print, which then comes back as null
+    removeJobsFromPrint: async (id: number, jobIds: number[]) => {
+        const response = await client.post<Print | null>(`/prints/${id}/remove_jobs/`, { job_ids: jobIds });
+        return response.data;
+    },
+    // The jobs stay, on their own
+    ungroupPrint: async (id: number) => {
+        await client.delete(`/prints/${id}/`);
+    },
+    // Groups a job as its print_suggestion says
+    acceptPrintSuggestion: async (jobId: number) => {
+        const response = await client.post<PrintJob>(`/print-jobs/${jobId}/accept_print_suggestion/`);
+        return response.data;
+    },
+    // Stops suggesting a print for the job
+    dismissPrintSuggestion: async (jobId: number) => {
+        const response = await client.post<PrintJob>(`/print-jobs/${jobId}/dismiss_print_suggestion/`);
         return response.data;
     },
     deleteSpool: async (id: number) => {

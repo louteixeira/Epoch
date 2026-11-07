@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Trash2, ArchiveRestore } from 'lucide-react';
+import { Trash2, ArchiveRestore } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { Material, Spool } from '../api/endpoints';
 import AddSpoolModal from '../components/AddSpoolModal';
@@ -8,6 +8,7 @@ import PageHeader from '../components/PageHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import AddTile from '../components/AddTile';
 import RemainingBar from '../components/RemainingBar';
+import SearchField from '../components/SearchField';
 
 // Can't clash with a material code: those are all upper case
 const ARCHIVED_TAB = 'Archived';
@@ -157,17 +158,7 @@ const Inventory: React.FC = () => {
     return (
         <div className="space-y-8">
             <PageHeader title="Inventory" subtitle="Manage your filament inventory.">
-                <div className="relative w-full md:w-64">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle pointer-events-none" size={16} />
-                    <input
-                        type="search"
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                        placeholder="Search"
-                        aria-label="Search spools"
-                        className="w-full h-9 pl-8 pr-3 bg-fill rounded-lg text-sm text-foreground placeholder:text-subtle focus:outline-none focus:bg-card focus:ring-3 focus:ring-ring/25"
-                    />
-                </div>
+                <SearchField value={search} onChange={setSearch} label="Search spools" className="w-full md:w-64" />
             </PageHeader>
 
             <SegmentedControl

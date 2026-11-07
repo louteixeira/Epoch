@@ -15,12 +15,16 @@ def electricity_cost(printer, seconds):
     return hours * kw * float(printer.electricity_cost_per_kwh)
 
 
+COST_KEYS = ("filament_cost", "electricity_cost", "total_cost")
+
+
 def compute_cost(printer, spool_grams, seconds):
     """spool_grams: (spool, grams) pairs; a None spool counts as free."""
-    filament = sum(filament_cost(spool, grams) for spool, grams in spool_grams)
-    electricity = electricity_cost(printer, seconds)
+    filament = round(sum(filament_cost(spool, grams) for spool, grams in spool_grams), 2)
+    electricity = round(electricity_cost(printer, seconds), 2)
     return {
-        "filament_cost": round(filament, 2),
-        "electricity_cost": round(electricity, 2),
+        "filament_cost": filament,
+        "electricity_cost": electricity,
+        # The parts as shown, so the total shown adds up: 0.56 + 0.17 is 0.73
         "total_cost": round(filament + electricity, 2),
     }

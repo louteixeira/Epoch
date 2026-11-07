@@ -2,8 +2,10 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from .costs import compute_cost
+from .costs import COST_KEYS
 from .estimation import summarize
+from .grouping import PrintSuggester
+from .materials import round_grams
 from .models import Estimate, Printer, Spool, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool
 
 
@@ -68,9 +70,75 @@ class SpoolSerializer(serializers.ModelSerializer):
 
 
 class PrintSerializer(serializers.ModelSerializer):
+    """A print with totals over all of its jobs, failed ones included: what it really took to make."""
+
+    # The jobs a new print is made of
+    job_ids = serializers.PrimaryKeyRelatedField(
+        queryset=PrintJob.objects.all(), many=True, write_only=True, required=False
+    )
+    job_count = serializers.SerializerMethodField()
+    successful_jobs = serializers.SerializerMethodField()
+    print_time_seconds = serializers.SerializerMethodField()
+    material_used_g = serializers.SerializerMethodField()
+    cost = serializers.SerializerMethodField()
+    thumbnail = serializers.SerializerMethodField()
+    first_started_at = serializers.SerializerMethodField()
+    last_started_at = serializers.SerializerMethodField()
+    # As the gallery has it: one of its successful jobs has filament without a spool
+    needs_spool = serializers.SerializerMethodField()
+
     class Meta:
         model = Print
-        fields = "__all__"
+        fields = [
+            "id", "name", "description", "reference_url", "category", "image", "job_ids",
+            "job_count", "successful_jobs", "print_time_seconds", "material_used_g", "cost",
+            "thumbnail", "first_started_at", "last_started_at", "needs_spool",
+        ]
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get("job_ids"):
+            raise serializers.ValidationError({"job_ids": "Choose the print jobs that make this print."})
+        return attrs
+
+    def jobs(self, obj):
+        # Newest first; prefetched by the view
+        return sorted(obj.jobs.all(), key=lambda job: job.started_at, reverse=True)
+
+    def get_job_count(self, obj):
+        return len(self.jobs(obj))
+
+    def get_successful_jobs(self, obj):
+        return sum(job.outcome == "SUCCESS" for job in self.jobs(obj))
+
+    def get_print_time_seconds(self, obj):
+        return sum(job.print_time_seconds for job in self.jobs(obj))
+
+    def get_material_used_g(self, obj):
+        return round_grams(sum(job.material_used_g for job in self.jobs(obj)))
+
+    def get_cost(self, obj):
+        costs = [job.cost() for job in self.jobs(obj)]
+        return {key: round(sum(cost[key] for cost in costs), 2) for key in COST_KEYS}
+
+    def get_thumbnail(self, obj):
+        if obj.image:
+            return obj.image.url
+        # The slicer preview of the job that used the most filament: the print's main
+        # part, not a small piece of it. The newest of those that weigh the same
+        with_preview = [job for job in self.jobs(obj) if job.thumbnail]
+        heaviest = max(with_preview, key=lambda job: (job.material_used_g, job.started_at), default=None)
+        return heaviest.thumbnail_url if heaviest else None
+
+    def get_needs_spool(self, obj):
+        return obj.jobs.filter(outcome="SUCCESS").needing_spool().exists()
+
+    def get_first_started_at(self, obj):
+        jobs = self.jobs(obj)
+        return serializers.DateTimeField().to_representation(jobs[-1].started_at) if jobs else None
+
+    def get_last_started_at(self, obj):
+        jobs = self.jobs(obj)
+        return serializers.DateTimeField().to_representation(jobs[0].started_at) if jobs else None
 
 
 class PrintCategorySerializer(serializers.ModelSerializer):
@@ -112,9 +180,15 @@ class PrintJobSerializer(serializers.ModelSerializer):
     cost = serializers.SerializerMethodField()
     needs_spool = serializers.ReadOnlyField()
     thumbnail = serializers.ReadOnlyField(source="thumbnail_url")
+    # Which print the job is part of; changed through the print's own actions
+    print_title = serializers.CharField(source="print.name", read_only=True, allow_null=True)
+    # For a job in no print: the print it looks like part of, or a new one with the jobs
+    # it looks related to. {"print": id or null, "name": ..., "other_jobs": count}
+    print_suggestion = serializers.SerializerMethodField()
 
     class Meta:
         model = PrintJob
+        read_only_fields = ["print"]
         fields = [
             "id",
             "title",
@@ -139,6 +213,9 @@ class PrintJobSerializer(serializers.ModelSerializer):
             "cost",
             "needs_spool",
             "thumbnail",
+            "print",
+            "print_title",
+            "print_suggestion",
         ]
 
     def get_status(self, obj):
@@ -169,8 +246,16 @@ class PrintJobSerializer(serializers.ModelSerializer):
         return None
 
     def get_cost(self, obj):
-        spool_grams = [(item.spool, item.material_used_g) for item in obj.spool_items.all()]
-        return compute_cost(obj.printer, spool_grams, obj.print_time_seconds)
+        return obj.cost()
+
+    def get_print_suggestion(self, obj):
+        if obj.print_id or obj.print_suggestion_dismissed:
+            return None
+        # Worked out once for a whole list of jobs
+        if "print_suggester" not in self.context:
+            self.context["print_suggester"] = PrintSuggester.load()
+        suggestion = self.context["print_suggester"].for_job(obj.id)
+        return suggestion.as_dict() if suggestion else None
 
     def to_internal_value(self, data):
         if "print_name" in data and not data.get("title"):

@@ -149,8 +149,9 @@ class EstimateApiTests(APITestCase):
         plate = response.data["plates"][0]
         self.assertEqual(plate["print_time_seconds"], 5025)
         self.assertEqual(plate["grams"], 14.5)
-        # 12.89g of €20/kg + 1.56g of €25/kg; 1.396h at 300W and €0.30/kWh
-        self.assertEqual(plate["cost"], {"filament_cost": 0.3, "electricity_cost": 0.13, "total_cost": 0.42})
+        # 12.89g of €20/kg + 1.56g of €25/kg; 1.396h at 300W and €0.30/kWh. The total
+        # adds up the parts as shown, rounded
+        self.assertEqual(plate["cost"], {"filament_cost": 0.3, "electricity_cost": 0.13, "total_cost": 0.43})
         self.assertEqual(plate["shortages"], [])
         self.assertEqual(response.data["total"]["cost"], plate["cost"])
 

@@ -215,7 +215,7 @@ class PrintListTests(APITestCase):
         needing = self.client.get("/api/print-jobs/?page=1&page_size=60&outcome=SUCCESS&needs_spool=1").data
         self.assertEqual(needing["count"], 8)
         self.assertNotIn("Print 10", self.titles(needing))
-        self.assertEqual(self.client.get("/api/print-jobs/summary/").data["successful_needing_spool"], 8)
+        self.assertEqual(self.client.get("/api/print-jobs/summary/").data["gallery_cards_needing_spool"], 8)
 
     def test_without_a_page_every_print_is_listed(self):
         self.assertEqual(len(self.client.get("/api/print-jobs/").data), 12)
@@ -233,5 +233,5 @@ class PrintListTests(APITestCase):
         PrintJob.objects.all().delete()
         self.assertEqual(self.client.get("/api/print-jobs/summary/").data, {
             "total_jobs": 0, "successful_jobs": 0, "print_time_seconds": 0, "material_used_g": 0,
-            "successful_needing_spool": 0, "successes": [],
+            "gallery_cards": 0, "gallery_cards_needing_spool": 0, "successes": [],
         })

@@ -18,6 +18,9 @@ export const timeAgo = (date: string | number) => {
 // Swatch for filament whose colour isn't known
 export const UNKNOWN_COLOR = '#9CA3AF';
 
+// A cost as the app shows it: '€2.40'
+export const formatEuros = (amount: number) => `€${amount.toFixed(2)}`;
+
 // Filament as a slicer describes it: 'PLA #56DF3D'
 export const filamentName = (material: string, color: string) => [material, color].filter(Boolean).join(' ');
 

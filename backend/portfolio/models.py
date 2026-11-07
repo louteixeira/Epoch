@@ -1,6 +1,7 @@
 from django.db import models
 from django.utils import timezone
 
+from .costs import compute_cost
 from .gcode_meta import color_distance, parse_hex_color
 from .materials import DEFAULT_MATERIAL, MATERIAL_CHOICES, round_grams
 
@@ -161,10 +162,18 @@ class Spool(models.Model):
         return f"{self.color_name} {self.material}"
 
 
+class PrintQuerySet(models.QuerySet):
+    def without_jobs(self):
+        return self.filter(jobs=None)
+
+
 class Print(models.Model):
     """
-    A 3D print concept.
+    One printed thing, made by one or more print jobs: its plates, its parts,
+    and the attempts that failed on the way.
     """
+
+    objects = PrintQuerySet.as_manager()
 
     name = models.CharField(max_length=255, help_text="Name of the print")
 
@@ -177,7 +186,7 @@ class Print(models.Model):
     )
 
     category = models.ForeignKey(
-        "PrintCategory", on_delete=models.CASCADE, related_name="prints"
+        "PrintCategory", on_delete=models.SET_NULL, null=True, blank=True, related_name="prints"
     )
 
     image = models.ImageField(upload_to="print_images", blank=True, null=True)
@@ -252,6 +261,21 @@ class PrintJob(models.Model):
         related_name="print_jobs",
     )
 
+    # Ungrouping a print keeps its jobs; they stand on their own again
+    print = models.ForeignKey(
+        Print,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="jobs",
+        help_text="The print this job is part of",
+    )
+
+    # Set when the user turned a suggestion down, or took the job out of a print
+    print_suggestion_dismissed = models.BooleanField(
+        default=False, help_text="Stops suggesting a print for this job"
+    )
+
     print_time_seconds = models.IntegerField(
         default=0, help_text="Duration of print in seconds"
     )
@@ -287,6 +311,10 @@ class PrintJob(models.Model):
     def filament_total(self):
         """Grams over all of the print's filament."""
         return round_grams(sum(item.material_used_g for item in self.spool_items.all()))
+
+    def cost(self):
+        spool_grams = [(item.spool, item.material_used_g) for item in self.spool_items.all()]
+        return compute_cost(self.printer, spool_grams, self.print_time_seconds)
 
     @property
     def needs_spool(self):
