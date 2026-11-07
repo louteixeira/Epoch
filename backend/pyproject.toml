@@ -16,13 +16,18 @@ dependencies = [
     "py-gcode-metadata==0.2.0",
     "python-dotenv>=1.2.1",
     "requests>=2.34.2",
+    "waitress>=3.0.2",
     "whitenoise>=6.11.0",
     "zeroconf>=0.151.5",
 ]
 
 [dependency-groups]
 dev = [
+    "pyinstaller>=6.16",
     "pytest>=9.0.2",
     "pytest-django>=4.11.1",
     "ruff>=0.14.14",
 ]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "epoch_project.settings"

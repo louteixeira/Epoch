@@ -1,6 +1,7 @@
 import React from 'react';
-import { CheckCircle, XCircle, Clock, ChevronRight, Scale, Printer } from 'lucide-react';
+import { CheckCircle, XCircle, Clock, ChevronRight, Scale, Printer, Layers } from 'lucide-react';
 import type { PrintJob } from '../api/endpoints';
+import { jobTitle } from '@/lib/jobStatus';
 
 // Heights of one print and of one day's heading, for working out how many prints fit a screen
 export const TIMELINE_ITEM_HEIGHT = 156;
@@ -58,15 +59,22 @@ const TimelineItem = ({ job, isLast, onJobClick }: { job: PrintJob; isLast: bool
                             <div className="flex justify-between items-start gap-3 mb-2">
                                 <div className="min-w-0">
                                     <h4 className="font-semibold text-foreground leading-tight text-[17px] truncate">
-                                        {job.print_name || 'Untitled Print'}
+                                        {jobTitle(job)}
                                     </h4>
-                                    <div className="flex items-center gap-2 mt-1.5">
-                                        <span className={`text-xs font-medium px-2 py-0.5 rounded-full capitalize ${statusBg} ${statusColor}`}>
+                                    <div className="flex items-center gap-2 mt-1.5 min-w-0">
+                                        <span className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded-full capitalize ${statusBg} ${statusColor}`}>
                                             {job.status}
                                         </span>
-                                        <span className="text-xs text-muted-foreground tabular-nums">
+                                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                                             {new Date(job.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                         </span>
+                                        {/* The print this job is part of */}
+                                        {job.print_title && (
+                                            <span className="flex items-center gap-1 min-w-0 text-xs font-medium text-muted-foreground bg-fill px-2 py-0.5 rounded-full" title={`Part of ${job.print_title}`}>
+                                                <Layers size={11} className="shrink-0" />
+                                                <span className="truncate">{job.print_title}</span>
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                                 <ChevronRight size={18} className="shrink-0 text-subtle group-hover:text-muted-foreground" />
@@ -120,7 +128,7 @@ const Timeline: React.FC<TimelineProps> = ({ jobs, onJobClick }) => {
                     {/* Day heading: content scrolls under it, blurred */}
                     <div className="sticky top-0 z-20 material py-2 mb-4 -mx-3 px-3 rounded-xl flex items-baseline justify-between">
                         <h3 className="text-sm font-semibold text-foreground">{date}</h3>
-                        <span className="text-xs text-muted-foreground">{dayJobs.length} {dayJobs.length === 1 ? 'Print' : 'Prints'}</span>
+                        <span className="text-xs text-muted-foreground">{dayJobs.length} {dayJobs.length === 1 ? 'Job' : 'Jobs'}</span>
                     </div>
 
                     <div>

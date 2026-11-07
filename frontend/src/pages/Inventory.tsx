@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Trash2, ArchiveRestore } from 'lucide-react';
+import { Trash2, ArchiveRestore } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { Material, Spool } from '../api/endpoints';
 import AddSpoolModal from '../components/AddSpoolModal';
-import DeleteConfirmationModal from '../components/DeleteConfirmationModal';
+import ConfirmationModal from '../components/ConfirmationModal';
 import PageHeader from '../components/PageHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import AddTile from '../components/AddTile';
+import RemainingBar from '../components/RemainingBar';
+import SearchField from '../components/SearchField';
 
 // Can't clash with a material code: those are all upper case
 const ARCHIVED_TAB = 'Archived';
@@ -16,7 +18,6 @@ const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id
     // Ensure we handle defaults safely
     const initial = spool.weight_initial_g || 1000;
     const remaining = spool.weight_remaining_g || 0;
-    const percentage = Math.min(100, Math.max(0, (remaining / initial) * 100));
 
     return (
         <div className={`group bg-card rounded-2xl p-5 shadow-card hover:shadow-raised transition-shadow duration-200 relative ${spool.archived_at ? 'opacity-70 hover:opacity-100' : ''}`}>
@@ -65,12 +66,7 @@ const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id
                     <span className="text-muted-foreground">Remaining</span>
                     <span className="text-foreground">{remaining.toFixed(0)} / {initial.toFixed(0)}g</span>
                 </div>
-                <div className="h-1.5 w-full bg-fill rounded-full overflow-hidden">
-                    <div
-                        className={`h-full rounded-full ${percentage < 20 ? 'bg-destructive' : 'bg-success'}`}
-                        style={{ width: `${percentage}%` }}
-                    />
-                </div>
+                <RemainingBar remaining={remaining} initial={initial} />
             </div>
         </div>
     );
@@ -162,17 +158,7 @@ const Inventory: React.FC = () => {
     return (
         <div className="space-y-8">
             <PageHeader title="Inventory" subtitle="Manage your filament inventory.">
-                <div className="relative w-full md:w-64">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle pointer-events-none" size={16} />
-                    <input
-                        type="search"
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                        placeholder="Search"
-                        aria-label="Search spools"
-                        className="w-full h-9 pl-8 pr-3 bg-fill rounded-lg text-sm text-foreground placeholder:text-subtle focus:outline-none focus:bg-card focus:ring-3 focus:ring-ring/25"
-                    />
-                </div>
+                <SearchField value={search} onChange={setSearch} label="Search spools" className="w-full md:w-64" />
             </PageHeader>
 
             <SegmentedControl
@@ -205,13 +191,13 @@ const Inventory: React.FC = () => {
                 materials={materials}
             />
 
-            <DeleteConfirmationModal
+            <ConfirmationModal
                 isOpen={isDeleteModalOpen}
                 onClose={() => setIsDeleteModalOpen(false)}
                 onConfirm={handleDeleteConfirm}
                 title="Delete Spool"
                 message="Are you sure you want to remove this spool from your inventory?"
-                warningMessage="A spool that was used in prints is archived instead of deleted, so those prints keep their spool and cost. You can restore it from the Archived tab."
+                warningMessage="A spool that jobs used is archived instead of deleted, so those jobs keep their spool and cost. You can restore it from the Archived tab."
                 loading={deleting}
                 error={deleteError}
             />

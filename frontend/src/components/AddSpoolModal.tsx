@@ -12,7 +12,7 @@ interface AddSpoolModalProps {
 }
 
 const COLOR_PRESETS = [
-    { name: 'Black', hex: '#1f2937' },
+    { name: 'Black', hex: '#000000' },
     { name: 'White', hex: '#ffffff' },
     { name: 'Red', hex: '#ef4444' },
     { name: 'Orange', hex: '#f97316' },

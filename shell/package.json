@@ -1,0 +1,14 @@
+{
+  "name": "epoch-shell",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "tauri dev",
+    "build:server": "npm --prefix ../frontend run build && uv --directory ../backend run python manage.py collectstatic --noinput && uv --directory ../backend run pyinstaller epoch-server.spec --noconfirm",
+    "build:installer": "npm run build:server && tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.4"
+  }
+}

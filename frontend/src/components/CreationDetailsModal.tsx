@@ -1,17 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { X, Clock, Scale, CheckCircle, XCircle, AlertCircle, Printer as PrinterIcon, FileText, Coins, Sparkles, Pencil } from 'lucide-react';
+import { X, Clock, Scale, Printer as PrinterIcon, FileText, Sparkles, Layers } from 'lucide-react';
 import { api } from '../api/endpoints';
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import type { PrintJob, Spool, PrintJobSpoolItem } from '../api/endpoints';
+import type { Print, PrintJob, Spool, PrintJobSpoolItem } from '../api/endpoints';
 import { UNKNOWN_COLOR, filamentName } from '@/lib/utils';
-import { CloseButton } from './SheetHeader';
+import { jobStatus, jobTitle } from '@/lib/jobStatus';
+import { BackButton, CloseButton } from './SheetHeader';
 import StatTile from './StatTile';
+import CostSummary from './CostSummary';
+import EditableTitle from './EditableTitle';
+import { Row, Section } from './InsetList';
 
-interface CreationDetailsModalProps {
-    isOpen: boolean;
+// The size of a job's or a print's sheet
+export const SHEET_CLASS = "max-w-4xl sm:max-w-4xl p-0 gap-0 overflow-hidden max-h-[calc(100dvh-2rem)]";
+
+// The "Add to a print" choice that starts a new print from this job alone
+const NEW_PRINT = 'new';
+
+interface JobDetailsProps {
+    job: PrintJob;
     onClose: () => void;
-    job: PrintJob | null;
     onUpdate?: (updatedJob: PrintJob) => void;
+    // When the job was opened from another sheet: going back to it
+    back?: { label: string; onBack: () => void };
 }
 
 const formatDuration = (seconds: number | null) => {
@@ -21,37 +32,60 @@ const formatDuration = (seconds: number | null) => {
     return `${hours}h ${minutes}m`;
 };
 
-const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onClose, job, onUpdate }) => {
+// A job's sheet, as its own dialog or in place of the print sheet it was opened from
+export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, back }) => {
     const [spools, setSpools] = useState<Spool[]>([]);
     const [updating, setUpdating] = useState(false);
     const [localSpools, setLocalSpools] = useState<PrintJobSpoolItem[]>([]);
     const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-    const [renaming, setRenaming] = useState(false);
-    const [renameError, setRenameError] = useState('');
+    // The prints this job could be added to
+    const [prints, setPrints] = useState<Print[]>([]);
+    const [grouping, setGrouping] = useState(false);
+    const [groupError, setGroupError] = useState('');
 
     const handleRename = async (name: string) => {
-        setRenaming(false);
-        setRenameError('');
-        const newName = name.trim();
-        if (!job || !newName || newName === job.print_name) return;
+        if (!job) return;
+        const updated = await api.updatePrintJob(job.id, { print_name: name });
+        if (onUpdate) onUpdate(updated);
+    };
+
+    // Puts the job in a print, a new one or none, then shows it as it is now
+    const changePrint = async (change: (job: PrintJob) => Promise<unknown>) => {
+        if (!job) return;
+        setGrouping(true);
+        setGroupError('');
         try {
-            const updated = await api.updatePrintJob(job.id, { print_name: newName });
+            await change(job);
+            const updated = await api.getPrintJob(job.id);
             if (onUpdate) onUpdate(updated);
+            api.getPrints().then(setPrints).catch(console.error);
         } catch (err) {
-            console.error("Failed to rename print", err);
-            setRenameError("Failed to rename the print.");
+            console.error("Failed to change the job's print", err);
+            setGroupError("Couldn't change the print. Try again.");
+        } finally {
+            setGrouping(false);
         }
     };
 
+    const handleAddToPrint = (choice: string) => changePrint(job => choice === NEW_PRINT
+        ? api.createPrint([job.id])
+        : api.addJobsToPrint(Number(choice), [job.id]));
+
+    const handleRemoveFromPrint = () => changePrint(job => api.removeJobsFromPrint(job.print!, [job.id]));
+
+    const handleAcceptSuggestion = () => changePrint(job => api.acceptPrintSuggestion(job.id));
+
+    const handleDismissSuggestion = () => changePrint(job => api.dismissPrintSuggestion(job.id));
+
+    // Shown afresh for each job
+    const jobId = job.id;
     useEffect(() => {
-        if (isOpen) {
-            setRenaming(false);
-            setRenameError('');
-            setStatusMsg(null);
-            api.getSpools().then(setSpools).catch(console.error);
-        }
-    }, [isOpen]);
+        setStatusMsg(null);
+        setGroupError('');
+        api.getSpools().then(setSpools).catch(console.error);
+        api.getPrints().then(setPrints).catch(console.error);
+    }, [jobId]);
 
     useEffect(() => {
         if (job) {
@@ -94,6 +128,7 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
             spool_brand: spoolObj.brand,
             slicer_material: '',
             slicer_color: '',
+            suggested_spool: null,
             material_used_g: localSpools.length === 0 ? (job?.material_used_g || 0) : 0,
         };
         setLocalSpools(prev => [...prev, newItem]);
@@ -144,17 +179,10 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
 
     if (!job) return null;
 
-    const title = job.print_name || 'Untitled Print';
+    const title = jobTitle(job);
     const firstLetter = title[0]?.toUpperCase() || '?';
 
-    const statusConfig = {
-        success: { icon: CheckCircle, color: 'text-success', bg: 'bg-success/10', label: 'Success' },
-        failed: { icon: XCircle, color: 'text-destructive', bg: 'bg-destructive/10', label: 'Failed' },
-        cancelled: { icon: AlertCircle, color: 'text-warning', bg: 'bg-warning/10', label: 'Cancelled' },
-        printing: { icon: Clock, color: 'text-primary', bg: 'bg-primary/10', label: 'Printing' }
-    };
-
-    const status = statusConfig[job.status] || statusConfig.success;
+    const status = jobStatus(job);
     const StatusIcon = status.icon;
 
     // Fallbacks for spool and printer
@@ -173,9 +201,9 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
     })();
 
     return (
-        <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
-            <DialogContent showCloseButton={false} className="max-w-4xl sm:max-w-4xl p-0 gap-0 overflow-hidden max-h-[calc(100dvh-2rem)]">
+        <>
                 <DialogTitle className="sr-only">{title} Details</DialogTitle>
+                {back && <BackButton label={back.label} onClick={back.onBack} className="absolute top-4 left-4 z-20" />}
                 <CloseButton onClick={onClose} className="absolute top-4 right-4 z-20" />
 
                 <div className="flex flex-col md:flex-row min-h-0 overflow-y-auto">
@@ -193,48 +221,19 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                     {/* Details */}
                     <div className="flex-1 min-w-0 p-6 md:p-8 space-y-6">
                         <div className="pr-8">
-                            {renaming ? (
-                                <input
-                                    autoFocus
-                                    defaultValue={title}
-                                    onBlur={(e) => handleRename(e.currentTarget.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') e.currentTarget.blur();
-                                        if (e.key === 'Escape') {
-                                            // Cancels the rename only, not the whole dialog
-                                            e.stopPropagation();
-                                            e.currentTarget.value = title;
-                                            e.currentTarget.blur();
-                                        }
-                                    }}
-                                    aria-label="Print name"
-                                    className="w-full text-2xl font-bold leading-tight bg-transparent border-b-2 border-primary outline-none"
-                                />
-                            ) : (
-                                <h2 className="text-2xl font-bold leading-tight">
-                                    {title}
-                                    <button
-                                        type="button"
-                                        onClick={() => setRenaming(true)}
-                                        className="ml-1.5 p-1.5 align-middle text-subtle hover:text-primary hover:bg-fill rounded-lg"
-                                        title="Rename"
-                                        aria-label="Rename"
-                                    >
-                                        <Pencil size={15} />
-                                    </button>
-                                </h2>
-                            )}
-                            {renameError && <p className="text-xs font-medium text-destructive mt-1">{renameError}</p>}
+                            <EditableTitle key={job.id} title={title} label="Job name" onRename={handleRename} />
                             <p className="text-muted-foreground mt-1 text-sm">
                                 {new Date(job.started_at).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                             </p>
                         </div>
 
                         {/* Summary */}
-                        <div className="grid grid-cols-3 gap-3">
-                            <StatTile icon={Clock} label="Duration">{formatDuration(job.duration_seconds)}</StatTile>
-                            <StatTile icon={Scale} label="Material">{job.material_used_g || 0}g</StatTile>
-                            <StatTile icon={Coins} label="Cost">€{(job.cost?.total_cost ?? 0).toFixed(2)}</StatTile>
+                        <div className="space-y-3">
+                            {job.cost && <CostSummary cost={job.cost} />}
+                            <div className="grid grid-cols-2 gap-3">
+                                <StatTile icon={Clock} label="Duration">{formatDuration(job.duration_seconds)}</StatTile>
+                                <StatTile icon={Scale} label="Material">{job.material_used_g || 0}g</StatTile>
+                            </div>
                         </div>
 
                         {/* Filament */}
@@ -363,46 +362,107 @@ const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onC
                             </p>
                         )}
 
+                        {/* The print this job is part of */}
+                        <Section title="Print">
+                            {job.print !== null ? (
+                                <div className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                                    <span className="flex items-center gap-2 min-w-0">
+                                        <Layers size={15} className="text-subtle shrink-0" />
+                                        <span className="font-medium text-foreground truncate">{job.print_title}</span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={grouping}
+                                        onClick={handleRemoveFromPrint}
+                                        className="text-[13px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50 px-2 py-0.5 rounded-md shrink-0"
+                                    >
+                                        Remove from Print
+                                    </button>
+                                </div>
+                            ) : (
+                                <>
+                                {/* A print it looks like part of; nothing is grouped until it's accepted */}
+                                {job.print_suggestion && (
+                                    <div className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                                        <span className="flex items-center gap-2 min-w-0">
+                                            <Sparkles size={15} className="text-primary shrink-0" />
+                                            <span className="min-w-0 text-muted-foreground">
+                                                {job.print_suggestion.print !== null
+                                                    ? 'Looks like part of '
+                                                    : `Looks like it goes with ${job.print_suggestion.other_jobs} other ${job.print_suggestion.other_jobs === 1 ? 'job' : 'jobs'}: `}
+                                                <span className="font-medium text-foreground">{job.print_suggestion.name}</span>
+                                            </span>
+                                        </span>
+                                        <span className="flex items-center gap-1 shrink-0">
+                                            <button
+                                                type="button"
+                                                disabled={grouping}
+                                                onClick={handleDismissSuggestion}
+                                                className="text-[13px] font-medium text-muted-foreground hover:bg-fill-strong disabled:opacity-50 px-2 py-0.5 rounded-md"
+                                                title="Don't suggest a print for this job again"
+                                            >
+                                                Dismiss
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={grouping}
+                                                onClick={handleAcceptSuggestion}
+                                                className="px-3 h-7 bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-semibold rounded-full disabled:opacity-50"
+                                            >
+                                                {job.print_suggestion.print !== null ? 'Add' : 'Group'}
+                                            </button>
+                                        </span>
+                                    </div>
+                                )}
+                                <div className="flex items-center gap-2 px-4 py-2.5">
+                                    <Layers size={15} className="text-subtle shrink-0" />
+                                    <select
+                                        disabled={grouping}
+                                        value=""
+                                        onChange={(e) => e.target.value && handleAddToPrint(e.target.value)}
+                                        aria-label="Add to a print"
+                                        className="w-full bg-transparent text-sm font-medium text-primary outline-none cursor-pointer disabled:text-subtle disabled:cursor-not-allowed"
+                                    >
+                                        <option value="">Add to a Print…</option>
+                                        <option value={NEW_PRINT}>New Print From This Job</option>
+                                        {prints.map(p => (
+                                            <option key={p.id} value={p.id}>
+                                                {p.name} ({p.job_count} {p.job_count === 1 ? 'job' : 'jobs'})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                </>
+                            )}
+                        </Section>
+                        {groupError && <p className="-mt-4 px-4 text-xs font-medium text-destructive">{groupError}</p>}
+
                         {/* Details */}
                         <Section title="Details">
                             <Row icon={PrinterIcon} label="Printer">{printerName}</Row>
                             <Row icon={FileText} label="Source File">
                                 <span className="font-mono text-xs" title={job.filename || undefined}>{job.filename || 'Unknown'}</span>
                             </Row>
-                            {job.cost && (
-                                <>
-                                    <Row icon={Coins} label="Filament Cost">€{job.cost.filament_cost.toFixed(2)}</Row>
-                                    <Row icon={Coins} label="Electricity Cost">€{job.cost.electricity_cost.toFixed(2)}</Row>
-                                </>
-                            )}
                         </Section>
                     </div>
                 </div>
-            </DialogContent>
-        </Dialog>
+        </>
     );
 };
 
-// A titled group of rows, separated by hairlines, as in an inset grouped list
-const Section = ({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) => (
-    <section>
-        <div className="flex items-center justify-between px-4 mb-1.5">
-            <h3 className="text-[13px] font-medium text-muted-foreground">{title}</h3>
-            {action}
-        </div>
-        <div className="bg-fill rounded-xl divide-y divide-border">{children}</div>
-    </section>
-);
+interface CreationDetailsModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    job: PrintJob | null;
+    onUpdate?: (updatedJob: PrintJob) => void;
+}
 
-// A label on the left and its value on the right
-const Row = ({ icon: Icon, label, children }: { icon: React.ElementType; label: string; children: React.ReactNode }) => (
-    <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
-        <span className="flex items-center gap-2 text-muted-foreground shrink-0">
-            <Icon size={15} className="text-subtle" />
-            {label}
-        </span>
-        <span className="font-medium text-foreground truncate tabular-nums">{children}</span>
-    </div>
+const CreationDetailsModal: React.FC<CreationDetailsModalProps> = ({ isOpen, onClose, job, onUpdate }) => (
+    <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
+        <DialogContent showCloseButton={false} className={SHEET_CLASS}>
+            {job && <JobDetails key={job.id} job={job} onClose={onClose} onUpdate={onUpdate} />}
+        </DialogContent>
+    </Dialog>
 );
 
 export default CreationDetailsModal;

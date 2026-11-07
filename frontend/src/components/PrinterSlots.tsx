@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Layers } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { PrinterSlot, Spool } from '../api/endpoints';
+import { slotMismatch, spoolLabel } from '@/lib/spools';
 
 interface Props {
     printerId: number;
@@ -42,17 +43,10 @@ const PrinterSlots: React.FC<Props> = ({ printerId, spools }) => {
 
     const spoolName = (id: number | null) => {
         const spool = spools.find(s => s.id === id);
-        return spool ? `${spool.color_name} ${spool.material}` : null;
+        return spool ? spoolLabel(spool) : null;
     };
 
-    // Why a link may be out of date, going by what the printer reports
-    const mismatch = (slot: PrinterSlot) => {
-        const linked = spools.find(s => s.id === slot.spool);
-        if (!connected || !linked) return null;
-        if (!slot.material) return 'The printer reports this slot as empty.';
-        if (slot.material.toUpperCase() !== linked.material.toUpperCase()) return `The printer reports ${slot.material} in this slot.`;
-        return null;
-    };
+    const mismatch = (slot: PrinterSlot) => slotMismatch(slot, spools.find(s => s.id === slot.spool), connected);
 
     return (
         <div className="bg-fill p-4 rounded-xl space-y-3">
@@ -62,7 +56,7 @@ const PrinterSlots: React.FC<Props> = ({ printerId, spools }) => {
                     <span className="block text-xs font-medium text-muted-foreground">Filament Slots</span>
                     <span className="block text-xs text-muted-foreground mt-0.5">
                         {connected
-                            ? 'Link each slot to its spool. Linked spools are matched first when prints are imported or estimated.'
+                            ? 'Link each slot to its spool. Linked spools are matched first when jobs are imported and prints estimated.'
                             : "The printer can't be reached, so only the linked slots are shown."}
                     </span>
                 </div>

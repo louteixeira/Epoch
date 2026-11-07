@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { cn } from '@/lib/utils';
 import AppIcon from './AppIcon';
 import ThemeToggle from './ThemeToggle';
+import { SignOutConfirmation } from './ConfirmationModal';
 
 interface LayoutProps {
     children: React.ReactNode;
@@ -51,6 +52,7 @@ const SidebarRow: React.FC<SidebarRowProps> = ({ icon: Icon, label, active, expa
 
 const Layout: React.FC<LayoutProps> = ({ children, activeTab, onTabChange }) => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+    const [isSignOutOpen, setIsSignOutOpen] = useState(false);
     const { logout } = useAuth();
 
     return (
@@ -104,9 +106,11 @@ const Layout: React.FC<LayoutProps> = ({ children, activeTab, onTabChange }) => 
                         expanded={isSidebarOpen}
                         onClick={() => onTabChange(settingsItem.id)}
                     />
-                    <SidebarRow icon={LogOut} label="Sign Out" expanded={isSidebarOpen} danger onClick={() => logout()} />
+                    <SidebarRow icon={LogOut} label="Sign Out" expanded={isSidebarOpen} danger onClick={() => setIsSignOutOpen(true)} />
                 </div>
             </aside>
+
+            <SignOutConfirmation isOpen={isSignOutOpen} onClose={() => setIsSignOutOpen(false)} onConfirm={logout} />
 
             {/* Main Content */}
             <main className="flex-1 min-h-0 overflow-y-auto">

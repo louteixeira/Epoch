@@ -6,19 +6,10 @@ import type { Estimate, EstimateNote, EstimateSlot, Printer, Spool, UploadRules 
 import PageHeader from '../components/PageHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import StatTile from '../components/StatTile';
+import EstimateSourceBadge from '../components/EstimateSourceBadge';
+import ConfirmationModal from '../components/ConfirmationModal';
 import { UNKNOWN_COLOR } from '@/lib/utils';
-
-// Slicers write their estimates at the start and end of G-code; the moves in
-// between can be 100+ MB, so only the two ends are sent. The server says which
-// ranges it reads, so nothing it needs is dropped; without its rules the whole
-// file goes up.
-const trimGcode = (file: File, rules: UploadRules | null): Blob => {
-    if (!rules) return file;
-    const { gcode_extensions, gcode_head_bytes: head, gcode_tail_bytes: tail } = rules;
-    const isGcode = gcode_extensions.some(ext => file.name.toLowerCase().endsWith(ext));
-    if (!isGcode || file.size <= head + tail) return file;
-    return new Blob([file.slice(0, head), '\n', file.slice(file.size - tail)]);
-};
+import { errorMessage, formatDuration, trimGcode, uploadProblem } from '@/lib/estimates';
 
 const NOTE_TEXT: Record<EstimateNote, string> = {
     supports: "It uses supports, which aren't counted, so expect a little more filament and time.",
@@ -28,19 +19,7 @@ const NOTE_TEXT: Record<EstimateNote, string> = {
     stl_defaults: 'STL files have no print settings, so 2 walls, 15% infill and 0.2 mm layers are assumed.',
 };
 
-const formatDuration = (seconds: number | null) => {
-    if (!seconds) return '—';
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
-};
-
 const isNotFound = (err: unknown) => isAxiosError(err) && err.response?.status === 404;
-
-const errorMessage = (err: unknown, fallback: string) => {
-    const detail = isAxiosError(err) ? err.response?.data?.detail : undefined;
-    return typeof detail === 'string' ? detail : fallback;
-};
 
 const SlotRow = ({ slot, grams, spools, disabled, onAssign }: {
     slot: EstimateSlot;
@@ -88,7 +67,8 @@ const SlotRow = ({ slot, grams, spools, disabled, onAssign }: {
     </div>
 );
 
-const Estimator: React.FC = () => {
+// openId: an estimate to show straight away, as when the widget links here
+const Estimator: React.FC<{ openId?: number | null }> = ({ openId }) => {
     const [printers, setPrinters] = useState<Printer[]>([]);
     const [spools, setSpools] = useState<Spool[]>([]);
     const [estimates, setEstimates] = useState<Estimate[]>([]);
@@ -102,6 +82,9 @@ const Estimator: React.FC = () => {
     const [updating, setUpdating] = useState(false);
     const [dragging, setDragging] = useState(false);
     const [error, setError] = useState('');
+    const [deleteTarget, setDeleteTarget] = useState<Estimate | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
 
     useEffect(() => {
         Promise.all([api.getPrinters(), api.getSpools(), api.getEstimates()])
@@ -109,13 +92,19 @@ const Estimator: React.FC = () => {
                 setPrinters(printerList);
                 setSpools(spoolList);
                 setEstimates(estimateList);
-                setPrinterId(printerList[0]?.id ?? null);
+                const opened = estimateList.find(e => e.id === openId);
+                if (opened) {
+                    setCurrent(opened);
+                    setPrinterId(opened.printer);
+                } else {
+                    setPrinterId(printerList[0]?.id ?? null);
+                }
             })
             .catch(() => setError('Failed to load printers and spools.'))
             .finally(() => setLoading(false));
         // Uploads still work without the rules; the server checks every file anyway
         api.getUploadRules().then(setUploadRules).catch(console.error);
-    }, []);
+    }, [openId]);
 
     const replaceEstimate = (estimate: Estimate) => {
         setCurrent(estimate);
@@ -125,8 +114,9 @@ const Estimator: React.FC = () => {
     const handleFile = async (file: File) => {
         setError('');
         const upload = trimGcode(file, uploadRules);
-        if (uploadRules && upload.size > uploadRules.max_mb * 1024 * 1024) {
-            setError(`Files up to ${uploadRules.max_mb} MB are supported.`);
+        const problem = uploadProblem(upload, uploadRules);
+        if (problem) {
+            setError(problem);
             return;
         }
         setUploadProgress(0);
@@ -177,18 +167,28 @@ const Estimator: React.FC = () => {
         setCurrent(prev => (prev?.id === id ? null : prev));
     };
 
-    const deleteEstimate = async (id: number) => {
-        setError('');
+    const askToDelete = (estimate: Estimate) => {
+        setDeleteError('');
+        setDeleteTarget(estimate);
+    };
+
+    const deleteEstimate = async () => {
+        if (!deleteTarget) return;
+        setDeleting(true);
+        setDeleteError('');
         try {
-            await api.deleteEstimate(id);
+            await api.deleteEstimate(deleteTarget.id);
         } catch (err) {
             // Already gone (another tab, or a double click): removing it is all that's left to do
             if (!isNotFound(err)) {
-                setError(errorMessage(err, 'Could not delete the estimate.'));
+                setDeleteError(errorMessage(err, 'Could not delete the estimate.'));
+                setDeleting(false);
                 return;
             }
         }
-        removeEstimate(id);
+        removeEstimate(deleteTarget.id);
+        setDeleting(false);
+        setDeleteTarget(null);
     };
 
     if (loading) return <div className="p-8 text-center text-muted-foreground">Loading estimator…</div>;
@@ -288,15 +288,7 @@ const Estimator: React.FC = () => {
                                     <h2 className="text-lg font-semibold text-foreground truncate">{current.original_name}</h2>
                                 </div>
                                 {updating && <Loader2 className="animate-spin text-subtle" size={18} />}
-                                <span
-                                    className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded-full
-                                        ${shapeEstimate ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'}`}
-                                    title={shapeEstimate
-                                        ? "Worked out from the model's shape and print settings"
-                                        : "Read from the slicer's own estimate in the file"}
-                                >
-                                    {shapeEstimate ? 'Quick estimate' : 'From slicer'}
-                                </span>
+                                <EstimateSourceBadge source={current.source} />
                             </div>
 
                             {shapeEstimate && (
@@ -400,7 +392,7 @@ const Estimator: React.FC = () => {
                                         </p>
                                     </button>
                                     <button
-                                        onClick={() => deleteEstimate(estimate.id)}
+                                        onClick={() => askToDelete(estimate)}
                                         className="p-1.5 rounded-full text-subtle hover:text-destructive hover:bg-destructive/10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                                         title="Delete estimate"
                                         aria-label="Delete estimate"
@@ -413,6 +405,16 @@ const Estimator: React.FC = () => {
                     )}
                 </aside>
             </div>
+
+            <ConfirmationModal
+                isOpen={deleteTarget !== null}
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={deleteEstimate}
+                title="Delete Estimate"
+                message="Are you sure you want to delete this estimate? You'll need to upload the file again to get it back."
+                loading={deleting}
+                error={deleteError}
+            />
         </div>
     );
 };

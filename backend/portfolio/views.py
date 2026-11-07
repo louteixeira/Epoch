@@ -1,7 +1,7 @@
 import requests
 from datetime import datetime, timezone as dt_timezone
 from django.core.files.base import ContentFile
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Max, Q, Sum
 from django.utils import timezone
 from rest_framework import mixins, viewsets, status
 from rest_framework.decorators import action
@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from .filament_slots import read_slots
 from .discovery import candidate_subnets, find_by_mdns, scan_subnets
 from .estimation import analyze_upload, auto_assign, purge_old_files, split_slots
+from .grouping import PrintSuggester, gallery_cards
 from .gcode_meta import (
     GCODE_EXTENSIONS,
     GCODE_HEAD_BYTES,
@@ -40,6 +41,15 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.views import APIView
 from django.contrib.auth.models import User
 from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
+
+
+class HealthView(APIView):
+    """Answers once the server is up; the installed app waits for it before opening its window."""
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        return Response({"ok": True})
 
 
 class RegisterView(generics.CreateAPIView):
@@ -364,10 +374,12 @@ class PrinterViewSet(viewsets.ModelViewSet):
                     existing_job.save()
                     updated_count += not is_new
 
+            printer.last_synced_at = timezone.now()
+            printer.save(update_fields=["last_synced_at"])
             unassigned_count = printer.print_jobs.needing_spool().count()
-            message = f"Successfully synced history! Imported {imported_count} new print job(s) and updated {updated_count} existing job(s)."
+            message = f"Successfully synced history! Imported {imported_count} new job(s) and updated {updated_count} existing job(s)."
             if unassigned_count:
-                message += f" {unassigned_count} print(s) have filament without a spool."
+                message += f" {unassigned_count} job(s) have filament without a spool."
             return Response({
                 "status": "success",
                 "imported_count": imported_count,
@@ -410,9 +422,92 @@ class SpoolViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(spool).data)
 
 
+def move_jobs(jobs, print_obj):
+    """Puts jobs in a print (or none), and drops the prints they leave empty.
+    A job taken out of a print isn't suggested for one again."""
+    jobs = list(jobs)
+    left = {job.print_id for job in jobs} - {print_obj.id if print_obj else None}
+    PrintJob.objects.filter(id__in=[job.id for job in jobs]).update(
+        print=print_obj, print_suggestion_dismissed=print_obj is None
+    )
+    for emptied in Print.objects.without_jobs().filter(id__in=left):
+        emptied.image.delete(save=False)
+        emptied.delete()
+
+
 class PrintViewSet(viewsets.ModelViewSet):
-    queryset = Print.objects.all().order_by("name")
+    """Prints made of print jobs, the most recently printed first. Deleting a
+    print ungroups it: its jobs stay, on their own."""
+
+    queryset = (
+        Print.objects.annotate(last_started=Max("jobs__started_at"))
+        .prefetch_related("jobs__spool_items__spool", "jobs__printer")
+        .order_by(F("last_started").desc(nulls_last=True), "name")
+    )
     serializer_class = PrintSerializer
+
+    def job_list(self, request, field="job_ids"):
+        ids = request.data.get(field)
+        if not isinstance(ids, list) or not ids:
+            return None
+        jobs = list(PrintJob.objects.filter(id__in=ids))
+        return jobs if len(jobs) == len(set(ids)) else None
+
+    def merged_jobs(self, request):
+        """The jobs to add: those named, and every job of the prints named, which merge in."""
+        jobs = self.job_list(request) if request.data.get("job_ids") else []
+        print_ids = request.data.get("print_ids") or []
+        if jobs is None or not isinstance(print_ids, list):
+            return None
+        if Print.objects.filter(id__in=print_ids).count() != len(set(print_ids)):
+            return None
+        jobs += PrintJob.objects.filter(print__in=print_ids)
+        return jobs or None
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        jobs = serializer.validated_data.pop("job_ids")
+        # Named after its first job unless given a name
+        if not serializer.validated_data.get("name"):
+            serializer.validated_data["name"] = min(jobs, key=lambda job: job.started_at).title
+        print_obj = serializer.save()
+        move_jobs(jobs, print_obj)
+        return Response(self.get_serializer(self.get_queryset().get(pk=print_obj.pk)).data, status=status.HTTP_201_CREATED)
+
+    def get_serializer(self, *args, **kwargs):
+        # The name is optional only when a print is made from its jobs
+        serializer = super().get_serializer(*args, **kwargs)
+        if self.action == "create":
+            serializer.fields["name"].required = False
+        return serializer
+
+    def perform_destroy(self, instance):
+        # Jobs that were ungrouped aren't suggested to go back together
+        instance.jobs.update(print_suggestion_dismissed=True)
+        instance.image.delete(save=False)
+        instance.delete()
+
+    @action(detail=True, methods=["post"])
+    def add_jobs(self, request, pk=None):
+        """Adds jobs, and the jobs of other prints, which are merged into this one."""
+        print_obj = self.get_object()
+        jobs = self.merged_jobs(request)
+        if jobs is None:
+            return Response({"detail": "Choose existing jobs or prints to add."}, status=status.HTTP_400_BAD_REQUEST)
+        move_jobs(jobs, print_obj)
+        return Response(self.get_serializer(self.get_queryset().get(pk=print_obj.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def remove_jobs(self, request, pk=None):
+        """Takes jobs out of the print; taking the last one out ungroups it."""
+        print_obj = self.get_object()
+        jobs = self.job_list(request)
+        if jobs is None or any(job.print_id != print_obj.id for job in jobs):
+            return Response({"detail": "Choose jobs that are part of this print."}, status=status.HTTP_400_BAD_REQUEST)
+        move_jobs(jobs, None)
+        remaining = self.get_queryset().filter(pk=print_obj.pk).first()
+        return Response(self.get_serializer(remaining).data if remaining else None)
 
 
 class PrintCategoryViewSet(viewsets.ModelViewSet):
@@ -431,7 +526,10 @@ class PrintJobPagination(PageNumberPagination):
     def paginate_queryset(self, queryset, request, view=None):
         if self.page_query_param not in request.query_params:
             return None
-        return super().paginate_queryset(queryset.order_by("-started_at", "-id"), request, view)
+        # A list comes already in order: the gallery's cards
+        if hasattr(queryset, "order_by"):
+            queryset = queryset.order_by("-started_at", "-id")
+        return super().paginate_queryset(queryset, request, view)
 
     def get_page_number(self, request, paginator):
         # A page past the end (after a delete, or a bigger page size) is the last one
@@ -449,7 +547,7 @@ class PrintJobPagination(PageNumberPagination):
 
 
 class PrintJobViewSet(viewsets.ModelViewSet):
-    queryset = PrintJob.objects.all().order_by("ended_at")
+    queryset = PrintJob.objects.select_related("print", "printer").order_by("ended_at")
     serializer_class = PrintJobSerializer
     pagination_class = PrintJobPagination
 
@@ -462,6 +560,9 @@ class PrintJobViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(outcome=outcome)
         if self.request.query_params.get("needs_spool"):
             queryset = queryset.needing_spool()
+        # The jobs that make one print
+        if (print_id := self.request.query_params.get("print", "")).isdecimal():
+            queryset = queryset.filter(print=print_id).order_by("-started_at", "-id")
         return queryset
 
     @action(detail=False, methods=["get"])
@@ -479,9 +580,40 @@ class PrintJobViewSet(viewsets.ModelViewSet):
         successes = PrintJob.objects.filter(successful).order_by("started_at")
         return Response({
             **totals,
-            "successful_needing_spool": successes.needing_spool().count(),
+            # The gallery's cards, and those with filament missing a spool
+            "gallery_cards": len(gallery_cards(successes)),
+            "gallery_cards_needing_spool": len(gallery_cards(successes.needing_spool())),
             "successes": list(successes.values("started_at", "material_used_g")),
         })
+
+    @action(detail=False, methods=["get"])
+    def gallery(self, request):
+        """The Creations gallery: a card for each print and for each job in no
+        print, the most recently printed first. A print is shown when one of its
+        jobs worked; ?needs_spool=1 keeps the cards with filament missing a spool,
+        and ?search= those whose name has the words given."""
+        jobs = PrintJob.objects.filter(outcome="SUCCESS")
+        if request.query_params.get("needs_spool"):
+            jobs = jobs.needing_spool()
+        # A print matches by its own name or by one of its jobs'
+        for word in request.query_params.get("search", "").split():
+            jobs = jobs.filter(Q(title__icontains=word) | Q(print__name__icontains=word))
+        cards = gallery_cards(jobs)
+        page = self.paginate_queryset(cards)
+        shown = cards if page is None else page
+
+        job_ids = [card_id for kind, card_id in shown if kind == "job"]
+        print_ids = [card_id for kind, card_id in shown if kind == "print"]
+        found_jobs = self.get_queryset().in_bulk(job_ids)
+        found_prints = PrintViewSet.queryset.in_bulk(print_ids)
+        context = self.get_serializer_context()
+        results = [
+            {"type": "job", "job": PrintJobSerializer(found_jobs[card_id], context=context).data}
+            if kind == "job" else
+            {"type": "print", "print": PrintSerializer(found_prints[card_id], context=context).data}
+            for kind, card_id in shown
+        ]
+        return self.get_paginated_response(results) if page is not None else Response(results)
 
     def perform_create(self, serializer):
         print_job = serializer.save()
@@ -490,15 +622,36 @@ class PrintJobViewSet(viewsets.ModelViewSet):
             PrintJobSpool.objects.create(print_job=print_job, spool=spool, material_used_g=print_job.material_used_g)
 
     def perform_destroy(self, instance):
+        move_jobs([instance], None)
         instance.thumbnail.delete(save=False)
         instance.delete()
+
+    @action(detail=True, methods=["post"])
+    def accept_print_suggestion(self, request, pk=None):
+        """Groups the job as suggested: into a print, or into a new one with the jobs it looks related to."""
+        print_job = self.get_object()
+        suggestion = PrintSuggester.load().for_job(print_job.id)
+        if not suggestion:
+            return Response({"detail": "There's no print to suggest for this job."}, status=status.HTTP_400_BAD_REQUEST)
+        if suggestion.print_id:
+            move_jobs([print_job], Print.objects.get(pk=suggestion.print_id))
+        else:
+            move_jobs([print_job, *PrintJob.objects.filter(id__in=suggestion.job_ids)], Print.objects.create(name=suggestion.name))
+        return Response(self.get_serializer(self.get_queryset().get(pk=print_job.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def dismiss_print_suggestion(self, request, pk=None):
+        print_job = self.get_object()
+        print_job.print_suggestion_dismissed = True
+        print_job.save(update_fields=["print_suggestion_dismissed"])
+        return Response(self.get_serializer(print_job).data)
 
     @action(detail=True, methods=["post"])
     def detect_spool(self, request, pk=None):
         print_job = self.get_object()
         if not print_job.printer:
             return Response(
-                {"status": "error", "message": "No printer associated with this print job."},
+                {"status": "error", "message": "No printer associated with this job."},
                 status=status.HTTP_400_BAD_REQUEST
             )
             
@@ -552,7 +705,7 @@ class PrintJobViewSet(viewsets.ModelViewSet):
             if not spool:
                 return Response({"status": "error", "message": "Invalid spool ID."}, status=status.HTTP_400_BAD_REQUEST)
             if print_job.spool_items.filter(spool=spool).exists():
-                return Response({"status": "error", "message": "This spool is already assigned to this creation."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"status": "error", "message": "This spool is already assigned to this job."}, status=status.HTTP_400_BAD_REQUEST)
             PrintJobSpool.objects.create(print_job=print_job, spool=spool, material_used_g=material_used_g)
         elif action_type == "remove":
             item_id = request.data.get("item_id")
