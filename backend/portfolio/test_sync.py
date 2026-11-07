@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth.models import User
 from rest_framework.test import APITestCase
 
-from .models import Printer, PrintJob
+from .models import Printer, PrintJob, Spool
 
 
 def moonraker_history(jobs_by_host):
@@ -68,6 +68,42 @@ class MultiPrinterSyncTests(APITestCase):
         self.sync(self.voron)
         self.assertIsNotNone(self.client.get(f"/api/printers/{self.voron.id}/").data["last_synced_at"])
         self.assertIsNone(self.client.get(f"/api/printers/{self.ender.id}/").data["last_synced_at"])
+
+    def test_imports_history_beyond_one_page(self):
+        history = [dict(job(f"part{i}.gcode", 1_700_000_000 + i, 60), job_id=f"{i:06}") for i in range(1, 251)]
+        requested = []
+
+        def get(url, params=None, **kwargs):
+            requested.append(params)
+            response = MagicMock(status_code=200, text="")
+            if "/server/history/list" in url:
+                start, limit = params["start"], params["limit"]
+                response.json.return_value = {"result": {"jobs": history[start:start + limit]}}
+            return response
+
+        with patch("portfolio.views.requests.get", side_effect=get):
+            response = self.client.post(f"/api/printers/{self.voron.id}/sync_history/")
+        self.assertEqual(response.data["imported_count"], 250)
+        self.assertEqual(PrintJob.objects.filter(printer=self.voron).count(), 250)
+
+    def test_resync_does_not_reread_settled_jobs(self):
+        self.history["10.0.0.1"][0]["metadata"] = {"size": 1000}
+        self.sync(self.voron)
+        # Its filament is measured and on a spool: nothing on the printer can change it any more
+        job = PrintJob.objects.get(printer=self.voron)
+        job.spool_items.create(spool=Spool.objects.create(material="PLA", color_hex="#FFFFFF"), material_used_g=12)
+
+        requested = []
+        get = moonraker_history(self.history)
+        with patch("portfolio.views.requests.get", side_effect=lambda url, **kw: requested.append(url) or get(url, **kw)):
+            self.client.post(f"/api/printers/{self.voron.id}/sync_history/")
+        self.assertFalse([url for url in requested if "/server/files/gcodes/" in url])
+
+    def test_a_port_typed_into_the_host_is_used(self):
+        printer = Printer(moonraker_host="10.0.0.1:7125")
+        self.assertEqual(printer.moonraker_url, "http://10.0.0.1:7125")
+        printer.moonraker_host = "10.0.0.1"
+        self.assertEqual(printer.moonraker_url, "http://10.0.0.1:7125")
 
     def test_a_failed_sync_records_nothing(self):
         failing = MagicMock(status_code=500, text="down")

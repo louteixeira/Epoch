@@ -207,6 +207,10 @@ def describe_filament(item):
 
 
 
+# Jobs asked of Moonraker's history per request
+HISTORY_PAGE = 100
+
+
 class PrinterViewSet(viewsets.ModelViewSet):
     queryset = Printer.objects.all().order_by("name")
     serializer_class = PrinterSerializer
@@ -281,20 +285,23 @@ class PrinterViewSet(viewsets.ModelViewSet):
             )
             
         url = f"{printer.moonraker_url}/server/history/list"
-        headers = {}
-            
-        params = {"limit": 100}
-        
+
         try:
-            response = requests.get(url, headers=headers, params=params, timeout=10)
-            if response.status_code != 200:
-                return Response({
-                    "status": "error",
-                    "message": f"Server returned error code {response.status_code}: {response.text}"
-                }, status=status.HTTP_400_BAD_REQUEST)
-                
-            history_data = response.json()
-            jobs = history_data.get("result", {}).get("jobs", [])
+            # The whole history, a page at a time (Moonraker sends at most this many per request)
+            jobs = []
+            while True:
+                params = {"limit": HISTORY_PAGE, "start": len(jobs)}
+                response = requests.get(url, params=params, timeout=10)
+                if response.status_code != 200:
+                    return Response({
+                        "status": "error",
+                        "message": f"Server returned error code {response.status_code}: {response.text}"
+                    }, status=status.HTTP_400_BAD_REQUEST)
+                page = response.json().get("result", {}).get("jobs", [])
+                jobs += page
+                if len(page) < HISTORY_PAGE:
+                    break
+
             imported_count = 0
             updated_count = 0
             
@@ -316,10 +323,16 @@ class PrinterViewSet(viewsets.ModelViewSet):
                 filament_used_mm = float(job.get("filament_used", 0))
                 
                 mounted_spool = printer.mounted_spool
-                
-                # Try auto-detecting the spool from Gcode comments first
+
+                existing_job = PrintJob.objects.filter(printer=printer, moonraker_job_id=job_id).first()
+                is_new = existing_job is None
+
+                # Try auto-detecting the spool from Gcode comments first. That reads the file on the
+                # printer, so a job already imported is only read again while it can still change:
+                # its filament is still being measured, or some of it has no spool yet
                 file_size = job.get("metadata", {}).get("size")
-                detected_items = detect_spool_from_gcode(printer, filename, file_size, filament_used_mm)
+                settled = not is_new and existing_job.filament_used_mm == filament_used_mm and not existing_job.needs_spool
+                detected_items = [] if settled else detect_spool_from_gcode(printer, filename, file_size, filament_used_mm)
 
                 status_str = job.get("status", "completed")
                 if status_str == "completed":
@@ -329,9 +342,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
                 else:
                     outcome = "FAILURE"
 
-                # 1. Prevent duplicates, but correct dates/details if they differ (self-correction)
-                existing_job = PrintJob.objects.filter(printer=printer, moonraker_job_id=job_id).first()
-                is_new = existing_job is None
+                # Prevent duplicates, but correct dates/details if they differ (self-correction)
                 if is_new:
                     existing_job = PrintJob.objects.create(
                         title=title,
@@ -342,7 +353,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
                     )
                     imported_count += 1
 
-                if not existing_job.thumbnail:
+                if not existing_job.thumbnail and not settled:
                     save_gcode_thumbnail(existing_job, job.get("metadata", {}).get("gcode_start_byte"))
 
                 # Update PrintJobSpool items

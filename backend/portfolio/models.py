@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from django.db import models
 from django.utils import timezone
 
@@ -50,10 +52,13 @@ class Printer(models.Model):
 
     @property
     def moonraker_url(self):
-        """Base URL of the printer's Moonraker API; hosts without a scheme are plain http."""
-        host = self.moonraker_host.strip()
+        """Base URL of the printer's Moonraker API; hosts without a scheme are plain http, and a
+        port typed into the host wins over moonraker_port."""
+        host = self.moonraker_host.strip().rstrip("/")
         if not host.startswith(("http://", "https://")):
             host = f"http://{host}"
+        if urlsplit(host).port:
+            return host
         return f"{host}:{self.moonraker_port}"
 
     def __str__(self):
