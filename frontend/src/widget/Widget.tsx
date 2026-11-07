@@ -71,7 +71,7 @@ const SyncBar: React.FC<{ data: WidgetData; syncing: boolean; failed: string[]; 
                     onClick={() => openInApp(appLink('creations'))}
                     className="block w-full text-left text-xs text-subtle truncate hover:text-muted-foreground"
                 >
-                    Last print: {lastPrint.print_name}
+                    Last job: {lastPrint.print_name}
                     {lastPrint.cost && ` · €${lastPrint.cost.total_cost.toFixed(2)}`} · {timeAgo(lastPrint.started_at)}
                 </button>
             )}

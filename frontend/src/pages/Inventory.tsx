@@ -197,7 +197,7 @@ const Inventory: React.FC = () => {
                 onConfirm={handleDeleteConfirm}
                 title="Delete Spool"
                 message="Are you sure you want to remove this spool from your inventory?"
-                warningMessage="A spool that was used in prints is archived instead of deleted, so those prints keep their spool and cost. You can restore it from the Archived tab."
+                warningMessage="A spool that jobs used is archived instead of deleted, so those jobs keep their spool and cost. You can restore it from the Archived tab."
                 loading={deleting}
                 error={deleteError}
             />

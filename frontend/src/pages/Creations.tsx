@@ -11,6 +11,7 @@ import { useFittedPageSize } from '../hooks/useFittedPageSize';
 import { usePagedList } from '../hooks/usePagedList';
 import { cn, revealTop } from '@/lib/utils';
 import { formatDuration } from '@/lib/estimates';
+import { jobTitle } from '@/lib/jobStatus';
 import { NEEDS_SPOOL_VIEW } from '@/lib/links';
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -270,8 +271,8 @@ const Creations: React.FC<{ needsSpoolOnly?: boolean }> = ({ needsSpoolOnly = fa
             await fetchCreations();
             setIsDeleteModalOpen(false);
         } catch (error) {
-            console.error("Failed to delete creation", error);
-            setDeleteError("Failed to delete creation.");
+            console.error("Failed to delete job", error);
+            setDeleteError("Couldn't delete the job. Try again.");
         } finally {
             setDeleting(false);
             if (!deleteError) setDeleteTargetId(null);
@@ -307,7 +308,7 @@ const Creations: React.FC<{ needsSpoolOnly?: boolean }> = ({ needsSpoolOnly = fa
         return (
             <GalleryCard
                 key={cardKey(card)}
-                title={job.print_name || 'Untitled Print'}
+                title={jobTitle(job)}
                 thumbnail={job.thumbnail}
                 time={shortDate(job.started_at)}
                 corner={selecting ? <SelectionMark chosen={isChosen} /> : (
@@ -318,8 +319,8 @@ const Creations: React.FC<{ needsSpoolOnly?: boolean }> = ({ needsSpoolOnly = fa
                             handleDeleteClick(job.id);
                         }}
                         className="absolute top-2.5 left-2.5 p-1.5 rounded-full material text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                        title="Delete Creation"
-                        aria-label="Delete Creation"
+                        title="Delete Job"
+                        aria-label="Delete Job"
                     >
                         <Trash2 size={14} />
                     </button>
@@ -377,8 +378,8 @@ const Creations: React.FC<{ needsSpoolOnly?: boolean }> = ({ needsSpoolOnly = fa
                             </Button>
                         )}
                         {!selecting && (
-                            <Button onClick={() => setIsModalOpen(true)} aria-label="New Creation" title="New Creation">
-                                <Plus /><span className="hidden sm:inline">New Creation</span>
+                            <Button onClick={() => setIsModalOpen(true)} aria-label="Log Job" title="Log a job by hand">
+                                <Plus /><span className="hidden sm:inline">Log Job</span>
                             </Button>
                         )}
                     </div>
@@ -396,7 +397,7 @@ const Creations: React.FC<{ needsSpoolOnly?: boolean }> = ({ needsSpoolOnly = fa
                                 ) : (
                                     <>
                                         <h3 className="text-lg font-semibold text-foreground">No creations yet</h3>
-                                        <p className="text-muted-foreground mt-1">Add your first creation to start your gallery.</p>
+                                        <p className="text-muted-foreground mt-1">Sync a printer or log a job to start your gallery.</p>
                                     </>
                                 )}
                             </div>
@@ -441,8 +442,8 @@ const Creations: React.FC<{ needsSpoolOnly?: boolean }> = ({ needsSpoolOnly = fa
                 isOpen={isDeleteModalOpen}
                 onClose={() => setIsDeleteModalOpen(false)}
                 onConfirm={handleDeleteConfirm}
-                title="Delete Creation"
-                message="Are you sure you want to delete this creation from your gallery? This action cannot be undone."
+                title="Delete Job"
+                message="This job is removed from your gallery and your diary. This can't be undone."
                 loading={deleting}
                 error={deleteError}
             />

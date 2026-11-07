@@ -79,7 +79,6 @@ const Portfolio: React.FC = () => {
                 </div>
 
                 <div className="xl:col-start-1 xl:col-span-8 xl:row-start-1 xl:row-span-2 space-y-6">
-                    <h2 className="text-xl font-semibold">Print Diary</h2>
                     <div ref={diary} className="scroll-mt-8" style={{ minHeight: fitted?.height }}>
                         {prints.loaded
                             ? <Timeline jobs={prints.jobs} onJobClick={handleCardClick} />

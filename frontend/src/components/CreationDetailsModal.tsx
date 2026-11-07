@@ -4,7 +4,7 @@ import { api } from '../api/endpoints';
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Print, PrintJob, Spool, PrintJobSpoolItem } from '../api/endpoints';
 import { UNKNOWN_COLOR, filamentName } from '@/lib/utils';
-import { jobStatus } from '@/lib/jobStatus';
+import { jobStatus, jobTitle } from '@/lib/jobStatus';
 import { BackButton, CloseButton } from './SheetHeader';
 import StatTile from './StatTile';
 import CostSummary from './CostSummary';
@@ -179,7 +179,7 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
 
     if (!job) return null;
 
-    const title = job.print_name || 'Untitled Print';
+    const title = jobTitle(job);
     const firstLetter = title[0]?.toUpperCase() || '?';
 
     const status = jobStatus(job);

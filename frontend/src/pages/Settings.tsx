@@ -695,7 +695,7 @@ const SettingsPage: React.FC = () => {
                 onClose={() => setIsDeleteModalOpen(false)}
                 onConfirm={handleDeleteConfirm}
                 title="Delete Printer"
-                message="Are you sure you want to delete this printer? This will not delete your past print jobs, but it will remove all connection settings."
+                message="Are you sure you want to delete this printer? This will not delete your past jobs, but it will remove all connection settings."
                 loading={deleting}
                 error={deleteError}
             />

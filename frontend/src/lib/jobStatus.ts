@@ -10,3 +10,6 @@ export const JOB_STATUS = {
 } as const;
 
 export const jobStatus = (job: PrintJob) => JOB_STATUS[job.status] || JOB_STATUS.success;
+
+// What a job is called, or a stand-in for one without a name
+export const jobTitle = (job: PrintJob) => job.print_name || 'Untitled Job';

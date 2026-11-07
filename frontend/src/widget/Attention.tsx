@@ -138,7 +138,7 @@ const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, f
                         onClick={() => openInApp(appLink('creations', NEEDS_SPOOL_VIEW))}
                         className="w-full flex items-center justify-between px-3 py-2.5 text-sm text-primary hover:bg-fill"
                     >
-                        {more} more {more === 1 ? 'print needs' : 'prints need'} a spool
+                        {more} more {more === 1 ? 'job needs' : 'jobs need'} a spool
                         <ChevronRight size={16} />
                     </button>
                 )}

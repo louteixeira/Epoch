@@ -56,7 +56,7 @@ const PrinterSlots: React.FC<Props> = ({ printerId, spools }) => {
                     <span className="block text-xs font-medium text-muted-foreground">Filament Slots</span>
                     <span className="block text-xs text-muted-foreground mt-0.5">
                         {connected
-                            ? 'Link each slot to its spool. Linked spools are matched first when prints are imported or estimated.'
+                            ? 'Link each slot to its spool. Linked spools are matched first when jobs are imported and prints estimated.'
                             : "The printer can't be reached, so only the linked slots are shown."}
                     </span>
                 </div>

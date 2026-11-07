@@ -4,7 +4,7 @@ import { api } from '../api/endpoints';
 import type { Print, PrintJob } from '../api/endpoints';
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { formatDuration } from '@/lib/estimates';
-import { jobStatus } from '@/lib/jobStatus';
+import { jobStatus, jobTitle } from '@/lib/jobStatus';
 import { formatEuros } from '@/lib/utils';
 import { CloseButton } from './SheetHeader';
 import StatTile from './StatTile';
@@ -176,7 +176,7 @@ const PrintDetailsModal: React.FC<PrintDetailsModalProps> = ({ isOpen, onClose, 
                                                     </div>
                                                     <div className="min-w-0 flex-1">
                                                         <p className="flex items-center gap-2 min-w-0">
-                                                            <span className="font-medium text-foreground truncate">{job.print_name || 'Untitled Print'}</span>
+                                                            <span className="font-medium text-foreground truncate">{jobTitle(job)}</span>
                                                             {/* Filament without a spool: open the job to assign one */}
                                                             {job.needs_spool && (
                                                                 <span className="shrink-0 px-1.5 py-px rounded-full bg-warning/10 text-warning text-[11px] font-semibold">

@@ -121,7 +121,7 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                 duration_seconds: durationSeconds,
                 rating: Number(formData.rating),
                 notes: formData.notes,
-                status: 'success', // Creations are successful prints
+                status: 'success', // The gallery shows jobs that worked
             };
 
             await api.createPrintJob(payload);
@@ -141,8 +141,8 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
             });
             setUserEditedFilename(false);
         } catch (error) {
-            console.error("Failed to add creation", error);
-            setFormError("Failed to add creation. Verify fields and try again.");
+            console.error("Failed to add job", error);
+            setFormError("Couldn't add the job. Check the fields and try again.");
         } finally {
             setLoading(false);
         }
@@ -151,7 +151,7 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
     return (
         <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
             <DialogContent showCloseButton={false} className="w-full max-w-lg sm:max-w-lg p-0 gap-0">
-                <SheetHeader title={<DialogTitle render={<span />}>Log New Creation</DialogTitle>} onClose={onClose} />
+                <SheetHeader title={<DialogTitle render={<span />}>Log a Job</DialogTitle>} onClose={onClose} />
 
                 {fetchingData ? (
                     <div className="p-12 text-center text-muted-foreground">Loading printers and spools…</div>
@@ -162,13 +162,13 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                                 <AlertCircle className="flex-shrink-0 text-warning" size={18} />
                                 <div>
                                     <span className="font-semibold block text-warning">No Spools in Inventory</span>
-                                    You need to add at least one filament spool in the Inventory tab before you can log a print creation.
+                                    You need to add at least one filament spool in the Inventory tab before you can log a job.
                                 </div>
                             </div>
                         )}
 
                         <div>
-                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Print Name</label>
+                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Name</label>
                             <input
                                 type="text"
                                 name="print_name"
@@ -306,7 +306,7 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                             {loading ? (
                                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                             ) : (
-                                'Add Creation'
+                                'Add Job'
                             )}
                         </button>
                     </form>

@@ -377,9 +377,9 @@ class PrinterViewSet(viewsets.ModelViewSet):
             printer.last_synced_at = timezone.now()
             printer.save(update_fields=["last_synced_at"])
             unassigned_count = printer.print_jobs.needing_spool().count()
-            message = f"Successfully synced history! Imported {imported_count} new print job(s) and updated {updated_count} existing job(s)."
+            message = f"Successfully synced history! Imported {imported_count} new job(s) and updated {updated_count} existing job(s)."
             if unassigned_count:
-                message += f" {unassigned_count} print(s) have filament without a spool."
+                message += f" {unassigned_count} job(s) have filament without a spool."
             return Response({
                 "status": "success",
                 "imported_count": imported_count,
@@ -494,7 +494,7 @@ class PrintViewSet(viewsets.ModelViewSet):
         print_obj = self.get_object()
         jobs = self.merged_jobs(request)
         if jobs is None:
-            return Response({"detail": "Choose existing print jobs or prints to add."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "Choose existing jobs or prints to add."}, status=status.HTTP_400_BAD_REQUEST)
         move_jobs(jobs, print_obj)
         return Response(self.get_serializer(self.get_queryset().get(pk=print_obj.pk)).data)
 
@@ -504,7 +504,7 @@ class PrintViewSet(viewsets.ModelViewSet):
         print_obj = self.get_object()
         jobs = self.job_list(request)
         if jobs is None or any(job.print_id != print_obj.id for job in jobs):
-            return Response({"detail": "Choose print jobs that are part of this print."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "Choose jobs that are part of this print."}, status=status.HTTP_400_BAD_REQUEST)
         move_jobs(jobs, None)
         remaining = self.get_queryset().filter(pk=print_obj.pk).first()
         return Response(self.get_serializer(remaining).data if remaining else None)
@@ -651,7 +651,7 @@ class PrintJobViewSet(viewsets.ModelViewSet):
         print_job = self.get_object()
         if not print_job.printer:
             return Response(
-                {"status": "error", "message": "No printer associated with this print job."},
+                {"status": "error", "message": "No printer associated with this job."},
                 status=status.HTTP_400_BAD_REQUEST
             )
             
@@ -705,7 +705,7 @@ class PrintJobViewSet(viewsets.ModelViewSet):
             if not spool:
                 return Response({"status": "error", "message": "Invalid spool ID."}, status=status.HTTP_400_BAD_REQUEST)
             if print_job.spool_items.filter(spool=spool).exists():
-                return Response({"status": "error", "message": "This spool is already assigned to this creation."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"status": "error", "message": "This spool is already assigned to this job."}, status=status.HTTP_400_BAD_REQUEST)
             PrintJobSpool.objects.create(print_job=print_job, spool=spool, material_used_g=material_used_g)
         elif action_type == "remove":
             item_id = request.data.get("item_id")

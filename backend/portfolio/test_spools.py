@@ -181,7 +181,7 @@ class SyncSpoolTests(SpoolTestCase):
         orange = job.spool_items.get(spool=None)
         self.assertEqual((orange.slicer_material, orange.slicer_color), ("PETG", "#FF8000"))
         self.assertEqual(data["unassigned_count"], 1)
-        self.assertIn("1 print(s) have filament without a spool", data["message"])
+        self.assertIn("1 job(s) have filament without a spool", data["message"])
 
         # Counted on the print, but not on a spool or in the cost
         serialized = self.client.get(f"/api/print-jobs/{job.id}/").data
