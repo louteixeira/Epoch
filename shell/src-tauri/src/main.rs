@@ -22,13 +22,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tauri::{AppHandle, Manager, RunEvent, State};
+use tauri::{ipc::CapabilityBuilder, AppHandle, Manager, RunEvent, State};
 
 use server::Server;
+use tauri_plugin_window_state::StateFlags;
 use settings::Settings;
 
 /// How long the server gets to answer before the window says it couldn't start.
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
+/// Passed by the login item: start in the tray, without opening the window.
+const AT_LOGIN: &str = "--at-login";
 
 pub struct AppState {
     /// Where the UI is served from.
@@ -68,7 +71,8 @@ fn startup_error(state: State<AppState>) -> Option<String> {
 /// From the starting-up page: show the folder with the server's log.
 #[tauri::command]
 fn open_log(state: State<AppState>) {
-    let _ = Command::new("explorer").arg(state.data_dir.join("logs")).spawn();
+    let opener = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let _ = Command::new(opener).arg(state.data_dir.join("logs")).spawn();
 }
 
 fn main() {
@@ -78,9 +82,12 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             windows::show_main(app, "");
         }))
+        .plugin(tauri_plugin_autostart::Builder::new().arg(AT_LOGIN).build())
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_denylist(&[windows::WIDGET])
+                // Whether the window shows is up to the launch (not at login), not the last run
+                .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
@@ -100,14 +107,13 @@ fn main() {
             let (url, health_port) = if cfg!(debug_assertions) {
                 ("http://localhost:5173".to_string(), 8000)
             } else {
-                let port = server::choose_port(settings.port);
-                settings.port = Some(port);
+                let port = *settings.port.get_or_insert(server::DEFAULT_PORT);
                 settings.save(&data_dir);
                 (format!("http://127.0.0.1:{port}"), port)
             };
 
             app.manage(AppState {
-                url,
+                url: url.clone(),
                 health_port,
                 data_dir,
                 settings: Mutex::new(settings),
@@ -116,7 +122,19 @@ fn main() {
                 startup_error: Mutex::new(None),
                 widget_hidden_at: Mutex::new(None),
             });
-            windows::create_main(app.handle())?;
+            let at_login = std::env::args().any(|arg| arg == AT_LOGIN);
+            // The UI's pages may use the app's commands, but only at the address it serves them
+            // from, not any page on this machine
+            app.add_capability(
+                CapabilityBuilder::new("app")
+                    .remote(format!("{url}/*"))
+                    .local(false)
+                    .windows([windows::MAIN, windows::WIDGET])
+                    .permission("allow-open-main")
+                    .permission("allow-latest-download")
+                    .permission("allow-read-download"),
+            )?;
+            windows::create_main(app.handle(), !at_login)?;
             tray::create(app.handle())?;
 
             let app = app.handle().clone();
@@ -149,6 +167,7 @@ fn start(app: &AppHandle) {
 
 fn launch(app: &AppHandle, state: &AppState) -> Result<(), String> {
     if !cfg!(debug_assertions) {
+        server::wait_for_port(state.health_port)?;
         let exe_name = if cfg!(windows) { "epoch-server.exe" } else { "epoch-server" };
         let exe = app
             .path()

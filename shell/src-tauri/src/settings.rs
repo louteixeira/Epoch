@@ -9,6 +9,7 @@ const FILE: &str = "shell.json";
 #[serde(default)]
 pub struct Settings {
     /// The server's port. It has to stay the same: the UI's sign-in is kept per origin.
+    /// Earlier versions moved to a free port when theirs was taken, and saved it here.
     pub port: Option<u16>,
     /// Closing the main window hides it to the tray instead of quitting.
     pub keep_running: bool,

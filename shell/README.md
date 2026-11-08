@@ -7,19 +7,22 @@ can't do live here; features go in `backend/` and `frontend/`.
 
 ## What it does
 
-- **Start:** picks the port (47613, or a free one saved in `shell.json` if
-  that's taken), runs `epoch-server.exe` with no console, shows a starting-up
-  page while it polls `/api/health/`, then loads the UI. After 30 s it shows
-  an error with a button to the log folder.
+- **Start:** runs `epoch-server.exe` with no console on port 47613 (the one in
+  `shell.json`; it never moves, since sign-in is kept per address), shows a
+  starting-up page while it polls `/api/health/`, then loads the UI. If the
+  port stays taken for 10 s, or the server doesn't answer within 30 s, it
+  shows an error with a button to the log folder.
 - **Data:** `%APPDATA%\Epoch` (database, uploads, `secret_key`, `shell.json`,
   `logs\server.log`).
-- **Stop:** the server is stopped when the app quits, and sits in a Windows job
-  object so it also stops if the app crashes.
+- **Stop:** the app holds the server's stdin open; when it closes (on quit, or
+  by the OS when the app crashes) the server finishes its requests and stops.
+  A server that hasn't stopped after 6 s is killed, and on Windows a job
+  object also ends it if the app crashes.
 - **One instance:** opening Epoch again brings up the running one.
 - **Tray:** a click toggles the widget (the UI's `/widget` page, 360×480, by the
   tray, hidden when it loses focus). The menu has Open Epoch, Show Widget,
-  Keep Running When Closed (on by default: closing the window hides it) and
-  Quit.
+  Open at Login (starts in the tray, without the window), Keep Running When
+  Closed (on by default: closing the window hides it) and Quit.
 - **Installer:** NSIS, per user (no admin prompt). Uninstalling leaves
   `%APPDATA%\Epoch` unless "Delete the application data" is ticked.
 

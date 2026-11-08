@@ -22,10 +22,12 @@ const REOPEN_GUARD: Duration = Duration::from_millis(300);
 /// fields keep theirs, for copy and paste.
 const NO_BROWSER_MENU: &str = "document.addEventListener('contextmenu', (e) => { if (!e.target.closest?.('input, textarea, [contenteditable]')) e.preventDefault(); });";
 
-/// The main window, showing the bundled starting-up page until the server answers.
-pub fn create_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+/// The main window, showing the bundled starting-up page until the server answers. Hidden
+/// when started at login, until it's opened from the tray.
+pub fn create_main(app: &AppHandle, visible: bool) -> tauri::Result<WebviewWindow> {
     let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .title("Epoch")
+        .visible(visible)
         .inner_size(1200.0, 800.0)
         .min_inner_size(420.0, 520.0)
         // Let the page handle dropped files (the Estimator's upload) instead of the window
@@ -128,12 +130,14 @@ fn create_widget(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 
 /// Whether focus went to another window. Focus also moves between the window and its web
 /// content (back and forth while the page first loads), which mustn't close the widget.
+#[cfg(windows)]
 fn lost_to_another_window(widget: &WebviewWindow) -> bool {
-    #[cfg(windows)]
-    if let Ok(hwnd) = widget.hwnd() {
-        use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
-        return unsafe { GetForegroundWindow() } != hwnd.0;
-    }
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    widget.hwnd().map_or(true, |hwnd| unsafe { GetForegroundWindow() } != hwnd.0)
+}
+
+#[cfg(not(windows))]
+fn lost_to_another_window(_widget: &WebviewWindow) -> bool {
     true
 }
 

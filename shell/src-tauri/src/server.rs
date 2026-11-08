@@ -4,32 +4,42 @@ use std::{
     io::{Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Child, ChildStdin, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
 
-/// Used unless it's taken, in which case another is picked once and saved.
+/// The server's port, unless an earlier version of the app saved another one.
 pub const DEFAULT_PORT: u16 = 47613;
 
 /// The installed app keeps people signed in for this long (the server's default is a day).
 const REFRESH_TOKEN_DAYS: &str = "30";
 
-/// The saved port if it's free, else the default, else any free one.
-pub fn choose_port(saved: Option<u16>) -> u16 {
-    let preferred = saved.unwrap_or(DEFAULT_PORT);
-    if TcpListener::bind((Ipv4Addr::LOCALHOST, preferred)).is_ok() {
-        return preferred;
+/// How long a server from the last run gets to let go of the port: it stops on its own once
+/// that app is gone, after finishing its requests (see backend/serve.py).
+const PORT_RELEASE_WAIT: Duration = Duration::from_secs(10);
+/// How long the server gets to finish its requests when the app quits.
+const STOP_WAIT: Duration = Duration::from_secs(6);
+
+/// Waits until `port` is free. It never moves to another one: the UI's sign-in is kept per
+/// origin, so a new port would sign everyone out.
+pub fn wait_for_port(port: u16) -> Result<(), String> {
+    let deadline = Instant::now() + PORT_RELEASE_WAIT;
+    while TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_err() {
+        if Instant::now() > deadline {
+            return Err(format!("Port {port} is used by another program. Close it and open Epoch again."));
+        }
+        thread::sleep(Duration::from_millis(250));
     }
-    TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .and_then(|listener| listener.local_addr())
-        .map(|address| address.port())
-        .unwrap_or(preferred)
+    Ok(())
 }
 
 /// The running server. Dropping it stops the server.
 pub struct Server {
     child: Child,
+    // Held open for as long as the server should run; the server stops once it closes, which
+    // the OS also does when the app crashes
+    stdin: Option<ChildStdin>,
     // Stops the server even if the app crashes or Windows logs off before Drop runs
     #[cfg(windows)]
     _job: Option<job::Job>,
@@ -43,9 +53,12 @@ impl Server {
             .arg(port.to_string())
             .arg("--data-dir")
             .arg(data_dir)
+            .arg("--stop-with-stdin")
             .env("JWT_REFRESH_DAYS", REFRESH_TOKEN_DAYS)
+            // Only the app's own address, so other sites can't reach it through DNS rebinding
+            .env("ALLOWED_HOSTS", "127.0.0.1,localhost")
+            .stdin(Stdio::piped())
             // It logs to the data folder's logs/server.log
-            .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         #[cfg(windows)]
@@ -54,11 +67,13 @@ impl Server {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let child = command.spawn()?;
+        let mut child = command.spawn()?;
+        let stdin = child.stdin.take();
         #[cfg(windows)]
         let _job = job::Job::kill_on_close(&child);
         Ok(Self {
             child,
+            stdin,
             #[cfg(windows)]
             _job,
         })
@@ -70,7 +85,16 @@ impl Server {
 }
 
 impl Drop for Server {
+    /// Asks the server to stop, so a sync under way isn't cut off, and ends it if it doesn't.
     fn drop(&mut self) {
+        self.stdin.take();
+        let deadline = Instant::now() + STOP_WAIT;
+        while Instant::now() < deadline {
+            if self.has_exited() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
