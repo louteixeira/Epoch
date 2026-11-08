@@ -10,6 +10,7 @@
         { "command": "cd backend && PATH=$HOME/.local/bin:$PATH uv run python manage.py test portfolio", "timeout": 180 },
         { "command": "cd frontend && npm run build", "timeout": 180 }
       ]
-    ]
+    ],
+    "push": "origin"
   }
 }
