@@ -865,9 +865,9 @@ def is_web_link(text):
     return True
 
 
-def job_id(request):
-    """The job a request names, or None."""
-    value = request.data.get("job")
+def job_id(request, field="job"):
+    """The id a request names in a field, or None."""
+    value = request.data.get(field)
     return value if isinstance(value, int) else None
 
 
@@ -912,7 +912,20 @@ class PlannedPrintViewSet(viewsets.ModelViewSet):
         printer_id = request.data.get("printer")
         return Printer.objects.filter(id=printer_id).first() if printer_id else Printer.objects.order_by("id").first()
 
+    def next_position(self):
+        return (PlannedPrint.objects.queued().aggregate(Max("position"))["position__max"] or 0) + 1
+
     def create(self, request):
+        # A file's estimate, checked first, added to the list
+        if "estimate" in request.data:
+            estimate = Estimate.objects.filter(id=job_id(request, "estimate"), planned_print=None).first()
+            if not estimate:
+                return Response({"detail": "That estimate is gone or already on the list."}, status=status.HTTP_400_BAD_REQUEST)
+            planned = PlannedPrint.objects.create(
+                name=title_from_filename(estimate.original_name)[:255], estimate=estimate, position=self.next_position()
+            )
+            return Response(self.get_serializer(planned).data, status=status.HTTP_201_CREATED)
+
         text = (request.data.get("url") or request.data.get("name") or "").strip()
         if not text:
             return Response({"detail": "Paste a link or type a name."}, status=status.HTTP_400_BAD_REQUEST)
@@ -920,7 +933,7 @@ class PlannedPrintViewSet(viewsets.ModelViewSet):
         planned = PlannedPrint(
             name=(title_from_url(text) if is_link else text)[:255],
             url=text[:500] if is_link else "",
-            position=(PlannedPrint.objects.queued().aggregate(Max("position"))["position__max"] or 0) + 1,
+            position=self.next_position(),
         )
         warning = None
         if is_link and makerworld.model_id(text):
@@ -973,7 +986,7 @@ class PlannedPrintViewSet(viewsets.ModelViewSet):
         planned.printed_at = None
         planned.printed_job = None
         planned.suggest_after = timezone.now()
-        planned.position = (PlannedPrint.objects.queued().aggregate(Max("position"))["position__max"] or 0) + 1
+        planned.position = self.next_position()
         planned.save(update_fields=["printed_at", "printed_job", "suggest_after", "position"])
         return self.respond(planned)
 

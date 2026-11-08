@@ -30,7 +30,7 @@ pub fn create_main(app: &AppHandle, visible: bool) -> tauri::Result<WebviewWindo
         .visible(visible)
         .inner_size(1200.0, 800.0)
         .min_inner_size(420.0, 520.0)
-        // Let the page handle dropped files (the Estimator's upload) instead of the window
+        // Let the page handle dropped files (To Print's file check) instead of the window
         .disable_drag_drop_handler()
         .initialization_script(NO_BROWSER_MENU)
         .build()?;

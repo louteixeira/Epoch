@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowUpToLine, Check, CheckCircle2, Clock, ExternalLink, Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, ArrowUpToLine, Calculator, Check, CheckCircle2, Clock, ExternalLink, Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { api } from '../api/endpoints';
-import type { PlannedPrint, UploadRules } from '../api/endpoints';
+import type { Estimate, PlannedPrint, Printer, Spool, UploadRules } from '../api/endpoints';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import EstimateDetails from '../components/EstimateDetails';
+import { CloseButton } from '../components/SheetHeader';
 import PageHeader from '../components/PageHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import ConfirmationModal from '../components/ConfirmationModal';
@@ -102,10 +105,11 @@ interface CardProps {
     onChange: (planned: PlannedPrint) => void;
     onAction: (action: Parameters<typeof api.plannedPrintAction>[1], job?: number) => void;
     onDelete: () => void;
+    onOpen: () => void;
     onError: (message: string) => void;
 }
 
-const PlannedCard: React.FC<CardProps> = ({ planned, rank, busy, uploadRules, onChange, onAction, onDelete, onError }) => {
+const PlannedCard: React.FC<CardProps> = ({ planned, rank, busy, uploadRules, onChange, onAction, onDelete, onOpen, onError }) => {
     const [dragging, setDragging] = useState(false);
     const [uploading, setUploading] = useState(false);
     const estimate = planned.estimate;
@@ -136,13 +140,20 @@ const PlannedCard: React.FC<CardProps> = ({ planned, rank, busy, uploadRules, on
                 setDragging(false);
                 const file = e.dataTransfer.files[0];
                 if (file && !uploading) dropFile(file);
+                // Not also the page's drop, which checks a new file
+                e.stopPropagation();
             }}
             className={cn('group relative py-0 gap-0 hover:shadow-raised transition-shadow duration-200', dragging && 'ring-2 ring-primary', printed && 'opacity-80')}
         >
             <div className="aspect-[4/3] relative overflow-hidden bg-fill">
-                <div className="absolute inset-0 flex items-center justify-center text-3xl text-subtle font-semibold">
+                <button
+                    onClick={onOpen}
+                    disabled={!estimate}
+                    aria-label={estimate ? `See what ${planned.name} takes` : undefined}
+                    className="absolute inset-0 flex items-center justify-center text-3xl text-subtle font-semibold enabled:cursor-pointer"
+                >
                     {planned.image ? <img src={planned.image} alt="" className="w-full h-full object-cover" /> : planned.name[0]}
-                </div>
+                </button>
                 {rank !== undefined && (
                     <div className="absolute top-2.5 left-2.5 material min-w-6 h-6 px-1.5 rounded-full flex items-center justify-center text-xs font-semibold text-foreground tabular-nums">
                         {rank}
@@ -195,7 +206,7 @@ const PlannedCard: React.FC<CardProps> = ({ planned, rank, busy, uploadRules, on
                         }}
                     />
                     <p className="text-[13px] text-muted-foreground truncate">
-                        {planned.designer ? `by ${planned.designer}` : siteName(planned.url) ?? 'Added by hand'}
+                        {planned.designer ? `by ${planned.designer}` : siteName(planned.url) ?? estimate?.original_name ?? 'Added by hand'}
                     </p>
                 </div>
 
@@ -244,7 +255,55 @@ const PlannedCard: React.FC<CardProps> = ({ planned, rank, busy, uploadRules, on
 };
 
 // Models saved to print later, each with what it takes, so picking one and starting is easy
-const ToPrint: React.FC = () => {
+// What a sheet shows: a card's estimate, or a file just checked that isn't on the list
+type Opened = { estimate: Estimate; planned: PlannedPrint | null };
+
+const EstimateSheet: React.FC<{
+    opened: Opened | null;
+    printers: Printer[];
+    spools: Spool[];
+    adding: boolean;
+    onChange: (estimate: Estimate) => void;
+    onAdd: () => void;
+    onClose: () => void;
+}> = ({ opened, printers, spools, adding, onChange, onAdd, onClose }) => (
+    <Dialog open={opened !== null} onOpenChange={(open: boolean) => !open && onClose()}>
+        <DialogContent showCloseButton={false} className="max-w-2xl sm:max-w-2xl p-0 gap-0 overflow-hidden max-h-[calc(100dvh-2rem)] flex flex-col">
+            {opened && (
+                <>
+                    <div className="flex items-start gap-3 px-6 pt-5 pb-3">
+                        <div className="min-w-0 flex-1">
+                            <DialogTitle className="text-xl font-semibold truncate">
+                                {opened.planned?.name ?? opened.estimate.original_name}
+                            </DialogTitle>
+                            {opened.planned && opened.planned.estimate?.original_name !== opened.planned.name && (
+                                <p className="text-[13px] text-muted-foreground truncate">{opened.estimate.original_name}</p>
+                            )}
+                        </div>
+                        <EstimateSourceBadge source={opened.estimate.source} />
+                        <CloseButton onClick={onClose} />
+                    </div>
+                    <div className="px-6 pb-6 overflow-y-auto">
+                        <EstimateDetails estimate={opened.estimate} printers={printers} spools={spools} onChange={onChange} />
+                    </div>
+                    {!opened.planned && (
+                        <div className="px-6 py-4 border-t border-border flex items-center justify-between gap-3">
+                            <p className="text-[13px] text-muted-foreground">Not on your list. Cost checks are cleared after a week.</p>
+                            <Button onClick={onAdd} disabled={adding}>
+                                {adding ? <Loader2 className="animate-spin" /> : <Plus />} Add to To Print
+                            </Button>
+                        </div>
+                    )}
+                </>
+            )}
+        </DialogContent>
+    </Dialog>
+);
+
+// Models saved to print later, each with what it takes, so picking one and starting is
+// easy. A file dropped on the page is checked first and added only when asked.
+// openId: an estimate to show straight away, as when the widget links here
+const ToPrint: React.FC<{ openId?: number | null }> = ({ openId }) => {
     const [view, setView] = useState<View>('queued');
     const [items, setItems] = useState<PlannedPrint[]>([]);
     const [loading, setLoading] = useState(true);
@@ -255,6 +314,12 @@ const ToPrint: React.FC = () => {
     const [notice, setNotice] = useState('');
     const [uploadRules, setUploadRules] = useState<UploadRules | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<PlannedPrint | null>(null);
+    const [printers, setPrinters] = useState<Printer[]>([]);
+    const [spools, setSpools] = useState<Spool[]>([]);
+    const [opened, setOpened] = useState<Opened | null>(null);
+    const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+    const [dragging, setDragging] = useState(false);
+    const fileInput = useRef<HTMLInputElement>(null);
 
     const load = async (which: View) => {
         try {
@@ -271,8 +336,19 @@ const ToPrint: React.FC = () => {
     }, [view]);
 
     useEffect(() => {
+        // Uploads still work without the rules; the server checks every file anyway
         api.getUploadRules().then(setUploadRules).catch(console.error);
+        api.getPrinters().then(setPrinters).catch(console.error);
+        api.getSpools().then(setSpools).catch(console.error);
     }, []);
+
+    useEffect(() => {
+        if (!openId) return;
+        // The card it's on, if it was added to the list since
+        Promise.all([api.getEstimate(openId), api.getPlannedPrints()])
+            .then(([estimate, queued]) => setOpened({ estimate, planned: queued.find(p => p.estimate?.id === estimate.id) ?? null }))
+            .catch(() => setError('That estimate has been cleared. Check the file again.'));
+    }, [openId]);
 
     const add = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -291,6 +367,46 @@ const ToPrint: React.FC = () => {
         } finally {
             setAdding(false);
         }
+    };
+
+    // A file's cost, shown before it's on the list
+    const checkFile = async (file: File) => {
+        setError('');
+        setNotice('');
+        const upload = trimGcode(file, uploadRules);
+        const problem = uploadProblem(upload, uploadRules);
+        if (problem) return setError(problem);
+        setUploadProgress(0);
+        try {
+            const estimate = await api.createEstimate(upload, file.name, printers[0]?.id ?? null, setUploadProgress);
+            setOpened({ estimate, planned: null });
+        } catch (err) {
+            setError(errorMessage(err, 'Upload failed. Check the file and try again.'));
+        } finally {
+            setUploadProgress(null);
+        }
+    };
+
+    const addChecked = async () => {
+        if (!opened) return;
+        setAdding(true);
+        try {
+            const planned = await api.planEstimate(opened.estimate.id);
+            setOpened(null);
+            if (view === 'queued') setItems(prev => [...prev, planned]);
+            else setView('queued');
+        } catch (err) {
+            setError(errorMessage(err, "Couldn't add it. Try again."));
+            setOpened(null);
+        } finally {
+            setAdding(false);
+        }
+    };
+
+    // The printer or a spool changed in the sheet: the card's numbers follow
+    const estimateChanged = (estimate: Estimate) => {
+        setOpened(prev => (prev ? { ...prev, estimate } : prev));
+        setItems(prev => prev.map(p => (p.estimate?.id === estimate.id ? { ...p, estimate } : p)));
     };
 
     const act = async (planned: PlannedPrint, action: Parameters<typeof api.plannedPrintAction>[1], job?: number) => {
@@ -317,11 +433,23 @@ const ToPrint: React.FC = () => {
         setDeleteTarget(null);
     };
 
+    const uploading = uploadProgress !== null;
+
     return (
-        <div className="space-y-8">
+        <div
+            className="space-y-8"
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+            onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                const file = e.dataTransfer.files[0];
+                if (file && !uploading) checkFile(file);
+            }}
+        >
             <PageHeader title="To Print" subtitle="Models you mean to print, with what each one takes." />
 
-            <div className="sticky top-0 z-20 material -mx-3 px-3 py-2 rounded-xl flex flex-wrap items-center gap-2">
+            <div className={cn('sticky top-0 z-20 material -mx-3 px-3 py-2 rounded-xl flex flex-wrap items-center gap-2', dragging && 'ring-2 ring-primary')}>
                 <SegmentedControl
                     segments={[{ value: 'queued', label: 'Up Next' }, { value: 'printed', label: 'Printed' }]}
                     value={view}
@@ -340,6 +468,28 @@ const ToPrint: React.FC = () => {
                         <span className="hidden sm:inline">Add</span>
                     </Button>
                 </form>
+                <input
+                    ref={fileInput}
+                    type="file"
+                    accept={uploadRules?.extensions.join(',')}
+                    className="hidden"
+                    onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) checkFile(file);
+                    }}
+                />
+                <Button
+                    variant="outline"
+                    disabled={uploading}
+                    onClick={() => fileInput.current?.click()}
+                    title="See what a 3MF, STL or G-code takes; drop one anywhere on the page too"
+                >
+                    {uploading ? <Loader2 className="animate-spin" /> : <Calculator />}
+                    <span className="hidden sm:inline">
+                        {uploading ? (uploadProgress < 100 ? `Uploading… ${uploadProgress}%` : 'Working it out…') : 'Check a File'}
+                    </span>
+                </Button>
             </div>
 
             {(error || notice) && (
@@ -362,6 +512,7 @@ const ToPrint: React.FC = () => {
                         onChange={(changed) => setItems(prev => prev.map(p => (p.id === changed.id ? changed : p)))}
                         onAction={(action, job) => act(planned, action, job)}
                         onDelete={() => setDeleteTarget(planned)}
+                        onOpen={() => planned.estimate && setOpened({ estimate: planned.estimate, planned })}
                         onError={setError}
                     />
                 )) : (
@@ -371,8 +522,8 @@ const ToPrint: React.FC = () => {
                                 <>
                                     <h3 className="text-lg font-semibold text-foreground">Nothing lined up</h3>
                                     <p className="text-muted-foreground mt-1">
-                                        Paste a MakerWorld link above. Epoch reads its picture, filament and print time,
-                                        and tells you whether your spools cover it.
+                                        Paste a MakerWorld link above, or drop a 3MF, STL or G-code here. Epoch works out its
+                                        filament, time and cost, and tells you whether your spools cover it.
                                     </p>
                                 </>
                             ) : (
@@ -382,6 +533,16 @@ const ToPrint: React.FC = () => {
                     </div>
                 )}
             </div>
+
+            <EstimateSheet
+                opened={opened}
+                printers={printers}
+                spools={spools}
+                adding={adding}
+                onChange={estimateChanged}
+                onAdd={addChecked}
+                onClose={() => setOpened(null)}
+            />
 
             <ConfirmationModal
                 isOpen={deleteTarget !== null}

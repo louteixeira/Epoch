@@ -16,7 +16,7 @@ interface Props {
     printer: Printer | null;
 }
 
-// The cost of a model or sliced file, the same estimate the Estimator makes. In the app
+// The cost of a model or sliced file, the same estimate To Print makes. In the app
 // it offers the newest one in Downloads, since a popup by the tray can't take a drag.
 const EstimateDrop: React.FC<Props> = ({ printer }) => {
     const [rules, setRules] = useState<UploadRules | null>(null);
@@ -162,10 +162,10 @@ const EstimateDrop: React.FC<Props> = ({ printer }) => {
                         </p>
                     ))}
                     <button
-                        onClick={() => openInApp(appLink('estimator', estimate.id))}
+                        onClick={() => openInApp(appLink('to-print', estimate.id))}
                         className="flex items-center gap-0.5 text-sm font-medium text-primary hover:underline"
                     >
-                        Open in Estimator <ChevronRight size={15} />
+                        Open in To Print <ChevronRight size={15} />
                     </button>
                 </div>
             )}

@@ -17,7 +17,9 @@ from .gcode_meta import (
     parse_gcode_metadata,
     parse_slice_info,
 )
-from .models import Estimate, Printer, PrintJob, Spool
+from django.utils import timezone
+
+from .models import Estimate, PlannedPrint, Printer, PrintJob, Spool
 
 ORCA_GCODE = """\
 ; HEADER_BLOCK_START
@@ -221,14 +223,18 @@ class EstimateApiTests(APITestCase):
         ])
 
     def test_old_uploads_are_cleared(self):
-        old_id = self.upload("old.gcode", ORCA_GCODE.encode()).data["id"]
-        Estimate.objects.filter(id=old_id).update(created_at=Estimate.objects.get(id=old_id).created_at - timedelta(days=8))
+        checked_id = self.upload("checked.gcode", ORCA_GCODE.encode()).data["id"]
+        planned_id = self.upload("planned.gcode", ORCA_GCODE.encode()).data["id"]
+        PlannedPrint.objects.create(name="Planned", estimate_id=planned_id)
+        Estimate.objects.update(created_at=timezone.now() - timedelta(days=8))
 
         self.upload("new.gcode", ORCA_GCODE.encode())
 
-        old = Estimate.objects.get(id=old_id)
-        self.assertFalse(old.file)
-        self.assertEqual(old.plates[0]["print_time_seconds"], 5025)
+        # A quick cost check goes; a planned print keeps its numbers, without the file
+        self.assertFalse(Estimate.objects.filter(id=checked_id).exists())
+        planned = Estimate.objects.get(id=planned_id)
+        self.assertFalse(planned.file)
+        self.assertEqual(planned.plates[0]["print_time_seconds"], 5025)
 
 
 class DetectSpoolTests(APITestCase):

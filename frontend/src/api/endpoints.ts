@@ -397,6 +397,15 @@ export const api = {
         const response = await client.post<PlannedPrint>('/planned-prints/', { url: text });
         return response.data;
     },
+    // Puts a file's estimate, checked first, on the list
+    planEstimate: async (estimateId: number) => {
+        const response = await client.post<PlannedPrint>('/planned-prints/', { estimate: estimateId });
+        return response.data;
+    },
+    getEstimate: async (id: number) => {
+        const response = await client.get<Estimate>(`/estimates/${id}/`);
+        return response.data;
+    },
     renamePlannedPrint: async (id: number, name: string) => {
         const response = await client.patch<PlannedPrint>(`/planned-prints/${id}/`, { name });
         return response.data;

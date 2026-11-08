@@ -151,6 +151,15 @@ class PlannedPrintTests(APITestCase):
         self.assertEqual(planned.printed_job, later)
         self.assertIsNotNone(planned.printed_at)
 
+    def test_a_checked_file_is_added_to_the_list(self):
+        estimate = Estimate.objects.create(original_name="Cable_clip_PLA_1h2m.gcode", plates=[], slots=[])
+
+        data = self.client.post("/api/planned-prints/", {"estimate": estimate.id}, format="json").json()
+        self.assertEqual((data["name"], data["estimate"]["id"]), ("Cable clip", estimate.id))
+        # Once only
+        again = self.client.post("/api/planned-prints/", {"estimate": estimate.id}, format="json")
+        self.assertEqual(again.status_code, 400)
+
     @patch("portfolio.makerworld.requests.get", side_effect=makerworld)
     def test_deleting_removes_its_estimate(self, get):
         planned = self.add(LINK).json()["id"]

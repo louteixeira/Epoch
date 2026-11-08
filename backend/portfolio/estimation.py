@@ -138,7 +138,12 @@ def summarize(estimate):
 
 
 def purge_old_files():
-    """Drops uploads past retention; the estimate itself stays."""
+    """Drops uploads past retention. A quick cost check that wasn't added to To Print
+    goes too; a planned print's estimate stays, without its file."""
     cutoff = timezone.now() - FILE_RETENTION
-    for estimate in Estimate.objects.filter(created_at__lt=cutoff).exclude(file=""):
+    old = Estimate.objects.filter(created_at__lt=cutoff)
+    for estimate in old.filter(planned_print=None):
+        estimate.file.delete(save=False)
+        estimate.delete()
+    for estimate in old.exclude(file=""):
         estimate.file.delete(save=True)
