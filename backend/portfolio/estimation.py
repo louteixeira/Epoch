@@ -22,6 +22,21 @@ def analyze_upload(upload, filename):
         return plates, Estimate.Source.GEOMETRY, notes
 
 
+def create_estimate(parsed_plates, original_name, printer, source, notes=(), file=None):
+    """Saves parsed plates as an estimate, with spools matched to its filaments."""
+    slots, plates = split_slots(parsed_plates)
+    return Estimate.objects.create(
+        file=file or "",
+        original_name=original_name[:255],
+        printer=printer,
+        source=source,
+        notes=list(notes),
+        slots=slots,
+        plates=plates,
+        assignments=auto_assign(slots, printer),
+    )
+
+
 def split_slots(parsed_plates):
     """Separates the filament slots (type, colour) from each plate's usage,
     since a project's slots are shared by all of its plates."""

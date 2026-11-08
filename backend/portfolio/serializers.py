@@ -4,9 +4,11 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from .costs import COST_KEYS
 from .estimation import summarize
-from .grouping import PrintSuggester
+from .grouping import PrintSuggester, same_model
 from .materials import round_grams
-from .models import Estimate, Printer, Spool, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool
+from .models import (
+    Estimate, PlannedPrint, Printer, Spool, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool,
+)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -306,3 +308,31 @@ class EstimateSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         return {**super().to_representation(instance), **summarize(instance)}
+
+
+def printed_suggestion(planned, jobs):
+    """The newest successful job since the model was planned whose name looks like it."""
+    return next(
+        (job for job in jobs if job.started_at > planned.suggest_after and same_model(planned.name, job.title)),
+        None,
+    )
+
+
+class PlannedPrintSerializer(serializers.ModelSerializer):
+    estimate = EstimateSerializer(read_only=True)
+    printed_suggestion = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PlannedPrint
+        fields = ["id", "name", "url", "designer", "image", "estimate", "position", "created_at", "printed_at", "printed_suggestion"]
+        read_only_fields = ["designer", "image", "position", "created_at", "printed_at"]
+
+    def get_printed_suggestion(self, obj):
+        if obj.printed_at:
+            return None
+        # A list reads the jobs once and passes them in
+        jobs = self.context.get("recent_jobs")
+        if jobs is None:
+            jobs = PrintJob.objects.filter(outcome="SUCCESS", started_at__gt=obj.suggest_after).order_by("-started_at")
+        job = printed_suggestion(obj, jobs)
+        return {"job": job.id, "name": job.title, "started_at": job.started_at} if job else None

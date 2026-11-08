@@ -4,6 +4,7 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "open_main",
             "open_log",
+            "open_url",
             "startup_error",
             "latest_download",
             "read_download",

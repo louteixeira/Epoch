@@ -19,6 +19,7 @@ from .views import (
     MaterialsView,
     EstimateViewSet,
     HealthView,
+    PlannedPrintViewSet,
 )
 
 
@@ -30,6 +31,7 @@ router.register(r"print-jobs", PrintJobViewSet)
 router.register(r"print-job-artifacts", PrintJobArtifactViewSet)
 router.register(r"spools", SpoolViewSet)
 router.register(r"estimates", EstimateViewSet)
+router.register(r"planned-prints", PlannedPrintViewSet)
 
 urlpatterns = [
     path("health/", HealthView.as_view(), name="health"),

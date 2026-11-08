@@ -392,6 +392,7 @@ class Estimate(models.Model):
     class Source(models.TextChoices):
         METADATA = "METADATA", "Slicer metadata"
         GEOMETRY = "GEOMETRY", "Model shape"
+        MAKERWORLD = "MAKERWORLD", "MakerWorld print profile"
 
     file = models.FileField(
         upload_to="estimates", blank=True, help_text="Uploaded file; cleared after a week"
@@ -430,3 +431,48 @@ class Estimate(models.Model):
 
     def __str__(self):
         return self.original_name
+
+
+class PlannedPrintQuerySet(models.QuerySet):
+    def queued(self):
+        return self.filter(printed_at=None)
+
+
+class PlannedPrint(models.Model):
+    """
+    A model the user means to print, usually saved from a MakerWorld link,
+    with an estimate of what it takes so it's easy to pick one and start.
+    """
+
+    objects = PlannedPrintQuerySet.as_manager()
+
+    name = models.CharField(max_length=255)
+
+    url = models.URLField(max_length=500, blank=True, default="", help_text="Where the model is, e.g. its MakerWorld page")
+
+    designer = models.CharField(max_length=100, blank=True, default="")
+
+    image = models.ImageField(upload_to="planned_print_images", blank=True)
+
+    estimate = models.OneToOneField(
+        Estimate, on_delete=models.SET_NULL, null=True, blank=True, related_name="planned_print"
+    )
+
+    # The list's order, smallest first; moving one to the top gives it the smallest
+    position = models.IntegerField(default=0)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    printed_at = models.DateTimeField(null=True, blank=True)
+
+    printed_job = models.ForeignKey(
+        PrintJob, on_delete=models.SET_NULL, null=True, blank=True, related_name="planned_prints",
+        help_text="The synced job it was printed as, when the user confirmed one"
+    )
+
+    # Only jobs started after this are suggested as this model printed; turning a
+    # suggestion down moves it past that job
+    suggest_after = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return self.name

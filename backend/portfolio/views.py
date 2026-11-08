@@ -1,7 +1,10 @@
+import re
 import requests
 from datetime import datetime, timezone as dt_timezone
 from django.core.files.base import ContentFile
-from django.db.models import Count, F, Max, Q, Sum
+from urllib.parse import unquote, urlsplit
+
+from django.db.models import Count, F, Max, Min, Q, Sum
 from django.utils import timezone
 from rest_framework import mixins, viewsets, status
 from rest_framework.decorators import action
@@ -9,9 +12,10 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 
+from . import makerworld
 from .filament_slots import read_slots
 from .discovery import candidate_subnets, find_by_mdns, scan_subnets
-from .estimation import analyze_upload, auto_assign, purge_old_files, split_slots
+from .estimation import analyze_upload, create_estimate, purge_old_files
 from .grouping import PrintSuggester, gallery_cards
 from .gcode_meta import (
     GCODE_EXTENSIONS,
@@ -24,9 +28,12 @@ from .gcode_meta import (
     title_from_filename,
 )
 from .materials import DEFAULT_MATERIAL, MATERIALS, mm_to_grams, round_grams
-from .models import Estimate, Printer, PrinterSlot, Print, PrintCategory, PrintJob, PrintJobArtifact, Spool, PrintJobSpool
+from .models import (
+    Estimate, PlannedPrint, Printer, PrinterSlot, Print, PrintCategory, PrintJob, PrintJobArtifact, Spool, PrintJobSpool,
+)
 from .serializers import (
     EstimateSerializer,
+    PlannedPrintSerializer,
     PrinterSerializer,
     PrintSerializer,
     PrintCategorySerializer,
@@ -790,6 +797,11 @@ class EstimateViewSet(
     parser_classes = (MultiPartParser, JSONParser)
     pagination_class = None
 
+    def get_queryset(self):
+        # Planned prints' estimates are shown in To Print, not among recent uploads
+        queryset = super().get_queryset()
+        return queryset.filter(planned_print=None) if self.action == "list" else queryset
+
     MAX_UPLOAD_MB = 200
 
     @action(detail=False, methods=["get"])
@@ -824,21 +836,161 @@ class EstimateViewSet(
         except EstimateError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-        slots, plates = split_slots(parsed)
         upload.seek(0)
-        estimate = Estimate.objects.create(
-            file=upload,
-            original_name=upload.name[:255],
-            printer=printer,
-            source=source,
-            notes=notes,
-            slots=slots,
-            plates=plates,
-            assignments=auto_assign(slots, printer),
-        )
+        estimate = create_estimate(parsed, upload.name, printer, source, notes, file=upload)
         purge_old_files()
         return Response(self.get_serializer(estimate).data, status=status.HTTP_201_CREATED)
 
     def perform_destroy(self, instance):
         instance.file.delete(save=False)
         instance.delete()
+
+
+def title_from_url(url):
+    """A name for a link until the user gives one: its last path part, made readable.
+    'https://www.printables.com/model/12-cable-clip' -> 'Cable clip'."""
+    parts = urlsplit(url)
+    last = unquote(parts.path.rstrip("/").rsplit("/", 1)[-1])
+    words = re.sub(r"^\d+-", "", last).replace("-", " ")
+    return title_from_filename(words) if words else parts.netloc or url
+
+
+def delete_estimate(estimate):
+    if estimate:
+        estimate.file.delete(save=False)
+        estimate.delete()
+
+
+class PlannedPrintViewSet(viewsets.ModelViewSet):
+    """The models the user means to print. Create takes a link (a MakerWorld one
+    is read for its name, picture and estimate) or just a name; a file dropped
+    on one later replaces its estimate with the slicer's own."""
+
+    queryset = PlannedPrint.objects.select_related("estimate__printer").order_by("position", "-created_at")
+    serializer_class = PlannedPrintSerializer
+    parser_classes = (MultiPartParser, JSONParser)
+    pagination_class = None
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action != "list":
+            return queryset
+        if self.request.query_params.get("printed"):
+            return queryset.exclude(printed_at=None).order_by("-printed_at")
+        return queryset.queued()
+
+    def list(self, request):
+        planned = list(self.get_queryset())
+        context = self.get_serializer_context()
+        queued = [p for p in planned if not p.printed_at]
+        if queued:
+            oldest = min(p.suggest_after for p in queued)
+            context["recent_jobs"] = list(
+                PrintJob.objects.filter(outcome="SUCCESS", started_at__gt=oldest).order_by("-started_at")
+            )
+        return Response(self.get_serializer_class()(planned, many=True, context=context).data)
+
+    def default_printer(self, request):
+        """The printer an estimate is for: the one asked for, or the first."""
+        printer_id = request.data.get("printer")
+        return Printer.objects.filter(id=printer_id).first() if printer_id else Printer.objects.order_by("id").first()
+
+    def create(self, request):
+        text = (request.data.get("url") or request.data.get("name") or "").strip()
+        if not text:
+            return Response({"detail": "Paste a link or type a name."}, status=status.HTTP_400_BAD_REQUEST)
+        is_link = text.lower().startswith(("http://", "https://"))
+        planned = PlannedPrint(
+            name=(title_from_url(text) if is_link else text)[:255],
+            url=text[:500] if is_link else "",
+            position=(PlannedPrint.objects.queued().aggregate(Max("position"))["position__max"] or 0) + 1,
+        )
+        warning = None
+        if is_link and makerworld.model_id(text):
+            try:
+                model = makerworld.fetch_model(text)
+            except makerworld.MakerWorldError as e:
+                warning = f"Saved the link, but couldn't read its details from MakerWorld. {e}"
+            else:
+                planned.name = model["name"][:255]
+                planned.designer = model["designer"]
+                if model["plates"]:
+                    planned.estimate = create_estimate(
+                        model["plates"], planned.name, self.default_printer(request), Estimate.Source.MAKERWORLD
+                    )
+                if cover := makerworld.fetch_cover(model["cover_url"]):
+                    planned.image.save(f"makerworld-{makerworld.model_id(text)}.jpg", ContentFile(cover), save=False)
+        planned.save()
+        data = self.get_serializer(planned).data
+        return Response({**data, "warning": warning}, status=status.HTTP_201_CREATED)
+
+    def perform_destroy(self, instance):
+        instance.image.delete(save=False)
+        delete_estimate(instance.estimate)
+        instance.delete()
+
+    def respond(self, planned):
+        return Response(self.get_serializer(self.get_queryset().get(pk=planned.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def move_to_top(self, request, pk=None):
+        planned = self.get_object()
+        top = PlannedPrint.objects.queued().aggregate(Min("position"))["position__min"] or 0
+        planned.position = top - 1
+        planned.save(update_fields=["position"])
+        return self.respond(planned)
+
+    @action(detail=True, methods=["post"])
+    def mark_printed(self, request, pk=None):
+        """Takes it off the list; with job, as that synced job (the suggestion accepted)."""
+        planned = self.get_object()
+        planned.printed_job = PrintJob.objects.filter(id=request.data.get("job")).first()
+        planned.printed_at = timezone.now()
+        planned.save(update_fields=["printed_job", "printed_at"])
+        return self.respond(planned)
+
+    @action(detail=True, methods=["post"])
+    def requeue(self, request, pk=None):
+        """Puts a printed one back on the list, at the bottom, to print again."""
+        planned = self.get_object()
+        planned.printed_at = None
+        planned.printed_job = None
+        planned.suggest_after = timezone.now()
+        planned.position = (PlannedPrint.objects.queued().aggregate(Max("position"))["position__max"] or 0) + 1
+        planned.save(update_fields=["printed_at", "printed_job", "suggest_after", "position"])
+        return self.respond(planned)
+
+    @action(detail=True, methods=["post"])
+    def dismiss_printed_suggestion(self, request, pk=None):
+        """Not that job: only suggest jobs started after it."""
+        planned = self.get_object()
+        job = PrintJob.objects.filter(id=request.data.get("job")).first()
+        if job and job.started_at > planned.suggest_after:
+            planned.suggest_after = job.started_at
+            planned.save(update_fields=["suggest_after"])
+        return self.respond(planned)
+
+    @action(detail=True, methods=["post"])
+    def estimate(self, request, pk=None):
+        """Replaces its estimate with one read from a sliced file or model."""
+        planned = self.get_object()
+        upload = request.FILES.get("file")
+        if not upload:
+            return Response({"detail": "Choose a file to upload."}, status=status.HTTP_400_BAD_REQUEST)
+        if upload.size > EstimateViewSet.MAX_UPLOAD_MB * 1024 * 1024:
+            return Response(
+                {"detail": f"Files up to {EstimateViewSet.MAX_UPLOAD_MB} MB are supported."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            parsed, source, notes = analyze_upload(upload, upload.name)
+        except EstimateError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        printer = planned.estimate.printer if planned.estimate else self.default_printer(request)
+        upload.seek(0)
+        old = planned.estimate
+        planned.estimate = create_estimate(parsed, upload.name, printer, source, notes, file=upload)
+        planned.save(update_fields=["estimate"])
+        delete_estimate(old)
+        purge_old_files()
+        return self.respond(planned)

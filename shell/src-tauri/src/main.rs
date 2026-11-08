@@ -75,6 +75,17 @@ fn open_log(state: State<AppState>) {
     let _ = Command::new(opener).arg(state.data_dir.join("logs")).spawn();
 }
 
+/// From the UI: open a model's web page (a planned print's link) in the default browser.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("Only web links can be opened.".into());
+    }
+    // Not through cmd, which would read the link's & as a command separator
+    let opener = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    Command::new(opener).arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         // First, so a second launch only brings up this one instead of starting another
@@ -94,6 +105,7 @@ fn main() {
             open_main,
             startup_error,
             open_log,
+            open_url,
             downloads::latest_download,
             downloads::read_download,
         ])
@@ -131,6 +143,7 @@ fn main() {
                     .local(false)
                     .windows([windows::MAIN, windows::WIDGET])
                     .permission("allow-open-main")
+                    .permission("allow-open-url")
                     .permission("allow-latest-download")
                     .permission("allow-read-download"),
             )?;
