@@ -44,6 +44,7 @@ JPEG = b"\xff\xd8\xff\xe0fake jpeg"
 def answer(status=200, json=None, content=b""):
     response = MagicMock(status_code=status, content=content)
     response.json.return_value = json
+    response.iter_content.return_value = [content]
     return response
 
 
@@ -104,6 +105,9 @@ class PlannedPrintTests(APITestCase):
     @patch("portfolio.makerworld.requests.get")
     def test_a_name_or_other_link_is_saved_without_fetching(self, get):
         self.assertEqual(self.add("Cable clips").json()["name"], "Cable clips")
+        # Not a usable link: kept as a name, so the page never has to read it as one
+        broken = self.add("https://my cool model").json()
+        self.assertEqual((broken["name"], broken["url"]), ("https://my cool model", ""))
         other = self.add("https://www.printables.com/model/12345-cable-clip").json()
         self.assertEqual(other["url"], "https://www.printables.com/model/12345-cable-clip")
         get.assert_not_called()

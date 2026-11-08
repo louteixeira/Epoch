@@ -333,6 +333,8 @@ class PlannedPrintSerializer(serializers.ModelSerializer):
         # A list reads the jobs once and passes them in
         jobs = self.context.get("recent_jobs")
         if jobs is None:
-            jobs = PrintJob.objects.filter(outcome="SUCCESS", started_at__gt=obj.suggest_after).order_by("-started_at")
+            jobs = PrintJob.objects.filter(
+                outcome="SUCCESS", started_at__gt=obj.suggest_after, planned_prints=None
+            ).order_by("-started_at")
         job = printed_suggestion(obj, jobs)
         return {"job": job.id, "name": job.title, "started_at": job.started_at} if job else None

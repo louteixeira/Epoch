@@ -33,9 +33,9 @@ def model_id(url):
     return match.group(1) if match else None
 
 
-def _get(url):
+def _get(url, **kwargs):
     try:
-        response = requests.get(url, timeout=TIMEOUT_SECONDS, headers={"User-Agent": "Epoch"})
+        response = requests.get(url, timeout=TIMEOUT_SECONDS, headers={"User-Agent": "Epoch"}, **kwargs)
     except requests.RequestException as e:
         raise MakerWorldError(f"MakerWorld couldn't be reached: {e}")
     if response.status_code != 200:
@@ -89,6 +89,8 @@ def fetch_model(url):
     try:
         design = _get(API_URL.format(id=design_id)).json()
         name = design["title"]
+        if not isinstance(name, str) or not name.strip():
+            raise TypeError
     except (ValueError, KeyError, TypeError):
         raise MakerWorldError("MakerWorld sent something Epoch couldn't read.")
     try:
@@ -105,10 +107,16 @@ def fetch_model(url):
 
 def fetch_cover(cover_url):
     """The cover picture's bytes, or None when it can't be had."""
-    if not cover_url.startswith("https://"):
+    if not isinstance(cover_url, str) or not cover_url.startswith("https://"):
         return None
+    resize = COVER_SIZE if "?" not in cover_url else "&" + COVER_SIZE[1:]
     try:
-        content = _get(cover_url + COVER_SIZE).content
-    except MakerWorldError:
+        response = _get(cover_url + resize, stream=True, allow_redirects=False)
+        content = b""
+        for chunk in response.iter_content(64 * 1024):
+            content += chunk
+            if len(content) > MAX_COVER_BYTES:
+                return None
+    except (MakerWorldError, requests.RequestException):
         return None
-    return content if 0 < len(content) <= MAX_COVER_BYTES else None
+    return content or None

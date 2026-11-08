@@ -14,6 +14,45 @@ import { cn, timeAgo } from '@/lib/utils';
 
 type View = 'queued' | 'printed';
 
+// 'makerworld.com' for a link, or null when it can't be read as one
+const siteName = (url: string) => {
+    try {
+        return new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+        return null;
+    }
+};
+
+// A card's title; clicking it renames, Return saves, Escape cancels
+const CardTitle: React.FC<{ name: string; onRename: (name: string) => void }> = ({ name, onRename }) => {
+    const [editing, setEditing] = useState(false);
+    const save = (value: string) => {
+        setEditing(false);
+        const newName = value.trim();
+        if (newName && newName !== name) onRename(newName);
+    };
+    return editing ? (
+        <input
+            autoFocus
+            defaultValue={name}
+            onBlur={(e) => save(e.currentTarget.value)}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                if (e.key === 'Escape') {
+                    e.currentTarget.value = name;
+                    e.currentTarget.blur();
+                }
+            }}
+            aria-label="Name"
+            className="w-full font-semibold text-foreground bg-transparent border-b-2 border-primary outline-none"
+        />
+    ) : (
+        <h3 className="font-semibold text-foreground truncate cursor-text hover:text-primary" title="Click to rename" onClick={() => setEditing(true)}>
+            {name}
+        </h3>
+    );
+};
+
 const IconButton: React.FC<{ title: string; onClick: () => void; danger?: boolean; children: React.ReactNode }> = ({ title, onClick, danger, children }) => (
     <button
         onClick={onClick}
@@ -145,9 +184,18 @@ const PlannedCard: React.FC<CardProps> = ({ planned, rank, busy, uploadRules, on
 
             <div className="px-4 py-3.5 space-y-2">
                 <div className="min-w-0">
-                    <h3 className="font-semibold text-foreground truncate" title={planned.name}>{planned.name}</h3>
+                    <CardTitle
+                        name={planned.name}
+                        onRename={async (name) => {
+                            try {
+                                onChange(await api.renamePlannedPrint(planned.id, name));
+                            } catch (err) {
+                                onError(errorMessage(err, "Couldn't rename it. Try again."));
+                            }
+                        }}
+                    />
                     <p className="text-[13px] text-muted-foreground truncate">
-                        {planned.designer ? `by ${planned.designer}` : planned.url ? new URL(planned.url).hostname.replace(/^www\./, '') : 'Added by hand'}
+                        {planned.designer ? `by ${planned.designer}` : siteName(planned.url) ?? 'Added by hand'}
                     </p>
                 </div>
 

@@ -4,6 +4,8 @@ from datetime import datetime, timezone as dt_timezone
 from django.core.files.base import ContentFile
 from urllib.parse import unquote, urlsplit
 
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.db.models import Count, F, Max, Min, Q, Sum
 from django.utils import timezone
 from rest_framework import mixins, viewsets, status
@@ -855,6 +857,20 @@ def title_from_url(url):
     return title_from_filename(words) if words else parts.netloc or url
 
 
+def is_web_link(text):
+    try:
+        URLValidator(schemes=["http", "https"])(text)
+    except ValidationError:
+        return False
+    return True
+
+
+def job_id(request):
+    """The job a request names, or None."""
+    value = request.data.get("job")
+    return value if isinstance(value, int) else None
+
+
 def delete_estimate(estimate):
     if estimate:
         estimate.file.delete(save=False)
@@ -886,7 +902,8 @@ class PlannedPrintViewSet(viewsets.ModelViewSet):
         if queued:
             oldest = min(p.suggest_after for p in queued)
             context["recent_jobs"] = list(
-                PrintJob.objects.filter(outcome="SUCCESS", started_at__gt=oldest).order_by("-started_at")
+                # A job already recorded as some model printed isn't suggested again
+                PrintJob.objects.filter(outcome="SUCCESS", started_at__gt=oldest, planned_prints=None).order_by("-started_at")
             )
         return Response(self.get_serializer_class()(planned, many=True, context=context).data)
 
@@ -899,7 +916,7 @@ class PlannedPrintViewSet(viewsets.ModelViewSet):
         text = (request.data.get("url") or request.data.get("name") or "").strip()
         if not text:
             return Response({"detail": "Paste a link or type a name."}, status=status.HTTP_400_BAD_REQUEST)
-        is_link = text.lower().startswith(("http://", "https://"))
+        is_link = text.lower().startswith(("http://", "https://")) and is_web_link(text)
         planned = PlannedPrint(
             name=(title_from_url(text) if is_link else text)[:255],
             url=text[:500] if is_link else "",
@@ -944,7 +961,7 @@ class PlannedPrintViewSet(viewsets.ModelViewSet):
     def mark_printed(self, request, pk=None):
         """Takes it off the list; with job, as that synced job (the suggestion accepted)."""
         planned = self.get_object()
-        planned.printed_job = PrintJob.objects.filter(id=request.data.get("job")).first()
+        planned.printed_job = PrintJob.objects.filter(id=job_id(request)).first()
         planned.printed_at = timezone.now()
         planned.save(update_fields=["printed_job", "printed_at"])
         return self.respond(planned)
@@ -964,7 +981,7 @@ class PlannedPrintViewSet(viewsets.ModelViewSet):
     def dismiss_printed_suggestion(self, request, pk=None):
         """Not that job: only suggest jobs started after it."""
         planned = self.get_object()
-        job = PrintJob.objects.filter(id=request.data.get("job")).first()
+        job = PrintJob.objects.filter(id=job_id(request)).first()
         if job and job.started_at > planned.suggest_after:
             planned.suggest_after = job.started_at
             planned.save(update_fields=["suggest_after"])
