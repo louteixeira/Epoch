@@ -1,5 +1,6 @@
 from urllib.parse import urlsplit
 
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -150,7 +151,9 @@ class Spool(models.Model):
 
     brand = models.CharField(max_length=50, default="Generic")
 
-    initial_weight_grams = models.IntegerField(default=1000, help_text="Initial weight in grams")
+    initial_weight_grams = models.IntegerField(
+        default=1000, validators=[MinValueValidator(1)], help_text="Initial weight in grams"
+    )
 
     price = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True, help_text="Price paid for the spool in EUR"

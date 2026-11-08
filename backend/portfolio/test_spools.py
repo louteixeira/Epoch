@@ -367,6 +367,22 @@ class ManageSpoolsTests(SpoolTestCase):
         self.assertFalse(PrintJobSpool.objects.filter(id=removed.id).exists())
         self.assertEqual(response.data["job"]["material_used_g"], 35)
 
+    def test_rejects_impossible_weights(self):
+        job = PrintJob.objects.create(title="Duck", filename="duck.gcode", printer=self.printer)
+        item = PrintJobSpool.objects.create(print_job=job, spool=self.white, material_used_g=5)
+        url = f"/api/print-jobs/{job.id}/manage_spools/"
+
+        for data in [
+            {"action": "update_weight", "item_id": item.id, "material_used_g": -3},
+            {"action": "sync", "spools": [{"item_id": item.id, "spool_id": self.white.id, "material_used_g": -3}]},
+        ]:
+            self.assertEqual(self.client.post(url, data, format="json").status_code, 400)
+        item.refresh_from_db()
+        self.assertEqual(item.material_used_g, 5)
+
+        spool = {"material": "PLA", "color_hex": "#FFFFFF", "color_name": "White", "initial_weight_grams": 0}
+        self.assertEqual(self.client.post("/api/spools/", spool, format="json").status_code, 400)
+
     def test_removing_every_filament_keeps_the_total(self):
         job = PrintJob.objects.create(title="Duck", filename="duck.gcode", printer=self.printer, material_used_g=3.5)
         PrintJobSpool.objects.create(print_job=job, source=AUTO, material_used_g=3.5)
