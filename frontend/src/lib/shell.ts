@@ -14,6 +14,12 @@ export const openInApp = (hash = '') => {
     else window.location.assign(`/${hash}`);
 };
 
+// Opens a web page in the default browser, not inside the app's window
+export const openExternal = (url: string) => {
+    if (shell) shell.core.invoke('open_url', { url }).catch(console.error);
+    else window.open(url, '_blank', 'noopener');
+};
+
 // A file in the Downloads folder; modified_ms is when it was last written
 export interface Download {
     name: string;

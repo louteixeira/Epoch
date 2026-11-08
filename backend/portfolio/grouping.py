@@ -70,6 +70,17 @@ def common_name(titles):
     return " ".join(words) or titles[0]
 
 
+def same_model(name, title):
+    """Whether a printed job's name looks like a planned model's: the same
+    words, or the same first two ('Audi R8 Double Sided Keychain' and
+    'Audi R8 keychain plate 1'), or the one meaningful word a short name has."""
+    a, b = name_words(name), name_words(title)
+    if not a or not b:
+        return False
+    shared = shared_start(a, b)
+    return a == b or shared >= 2 or (shared == 1 and min(len(a), len(b)) == 1 and meaningful(a[0]))
+
+
 @dataclass
 class Suggestion:
     print_id: int | None  # an existing print to add to, or None for a new one

@@ -22,6 +22,21 @@ def analyze_upload(upload, filename):
         return plates, Estimate.Source.GEOMETRY, notes
 
 
+def create_estimate(parsed_plates, original_name, printer, source, notes=(), file=None):
+    """Saves parsed plates as an estimate, with spools matched to its filaments."""
+    slots, plates = split_slots(parsed_plates)
+    return Estimate.objects.create(
+        file=file or "",
+        original_name=original_name[:255],
+        printer=printer,
+        source=source,
+        notes=list(notes),
+        slots=slots,
+        plates=plates,
+        assignments=auto_assign(slots, printer),
+    )
+
+
 def split_slots(parsed_plates):
     """Separates the filament slots (type, colour) from each plate's usage,
     since a project's slots are shared by all of its plates."""
@@ -123,7 +138,12 @@ def summarize(estimate):
 
 
 def purge_old_files():
-    """Drops uploads past retention; the estimate itself stays."""
+    """Drops uploads past retention. A quick cost check that wasn't added to To Print
+    goes too; a planned print's estimate stays, without its file."""
     cutoff = timezone.now() - FILE_RETENTION
-    for estimate in Estimate.objects.filter(created_at__lt=cutoff).exclude(file=""):
+    old = Estimate.objects.filter(created_at__lt=cutoff)
+    for estimate in old.filter(planned_print=None):
+        estimate.file.delete(save=False)
+        estimate.delete()
+    for estimate in old.exclude(file=""):
         estimate.file.delete(save=True)

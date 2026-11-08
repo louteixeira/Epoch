@@ -181,13 +181,30 @@ export interface Estimate {
     original_name: string;
     printer: number | null;
     printer_name?: string;
-    source: 'METADATA' | 'GEOMETRY';
+    source: 'METADATA' | 'GEOMETRY' | 'MAKERWORLD';
     notes: EstimateNote[];
     assignments: Record<string, number>;
     created_at: string;
     slots: EstimateSlot[];
     plates: EstimatePlate[];
     total: EstimateUsage;
+}
+
+// A model the user means to print, from /api/planned-prints/
+export interface PlannedPrint {
+    id: number;
+    name: string;
+    url: string;
+    designer: string;
+    image: string | null;
+    estimate: Estimate | null;
+    position: number;
+    created_at: string;
+    printed_at: string | null;
+    // A synced job since it was added that looks like this model
+    printed_suggestion: { job: number; name: string; started_at: string } | null;
+    // Only when just added: why its details couldn't be read
+    warning?: string | null;
 }
 
 export const api = {
@@ -370,6 +387,43 @@ export const api = {
     },
     deleteEstimate: async (id: number) => {
         await client.delete(`/estimates/${id}/`);
+    },
+    getPlannedPrints: async (printed = false) => {
+        const response = await client.get<PlannedPrint[]>('/planned-prints/', { params: printed ? { printed: 1 } : {} });
+        return response.data;
+    },
+    // A link (a MakerWorld one is read for its details) or just a name
+    createPlannedPrint: async (text: string) => {
+        const response = await client.post<PlannedPrint>('/planned-prints/', { url: text });
+        return response.data;
+    },
+    // Puts a file's estimate, checked first, on the list
+    planEstimate: async (estimateId: number) => {
+        const response = await client.post<PlannedPrint>('/planned-prints/', { estimate: estimateId });
+        return response.data;
+    },
+    getEstimate: async (id: number) => {
+        const response = await client.get<Estimate>(`/estimates/${id}/`);
+        return response.data;
+    },
+    renamePlannedPrint: async (id: number, name: string) => {
+        const response = await client.patch<PlannedPrint>(`/planned-prints/${id}/`, { name });
+        return response.data;
+    },
+    deletePlannedPrint: async (id: number) => {
+        await client.delete(`/planned-prints/${id}/`);
+    },
+    plannedPrintAction: async (id: number, action: 'move_to_top' | 'mark_printed' | 'requeue' | 'dismiss_printed_suggestion', job?: number) => {
+        const response = await client.post<PlannedPrint>(`/planned-prints/${id}/${action}/`, job ? { job } : {});
+        return response.data;
+    },
+    estimatePlannedPrint: async (id: number, file: Blob, filename: string) => {
+        const form = new FormData();
+        form.append('file', file, filename);
+        const response = await client.post<PlannedPrint>(`/planned-prints/${id}/estimate/`, form, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        return response.data;
     }
 };
 

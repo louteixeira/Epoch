@@ -1,5 +1,5 @@
 // Links into the app. It has no router, so the hash picks the page, optionally with one
-// argument: #estimator, #estimator/12 to open that estimate, #creations/needs-spool.
+// argument: #to-print, #to-print/12 to open that estimate, #creations/needs-spool.
 // The widget and the installed app use these.
 export const appLink = (tab: string, arg?: number | string) => `#${tab}${arg ? `/${arg}` : ''}`;
 
