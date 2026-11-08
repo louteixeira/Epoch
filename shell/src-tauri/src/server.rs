@@ -85,7 +85,8 @@ impl Server {
 }
 
 impl Drop for Server {
-    /// Asks the server to stop, so a sync under way isn't cut off, and ends it if it doesn't.
+    /// Asks the server to stop, which gives requests under way up to 5 s, and ends it if it
+    /// doesn't. A longer sync is cut off, which is safe: the next one picks up where it stopped.
     fn drop(&mut self) {
         self.stdin.take();
         let deadline = Instant::now() + STOP_WAIT;

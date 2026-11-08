@@ -15,7 +15,7 @@ can't do live here; features go in `backend/` and `frontend/`.
 - **Data:** `%APPDATA%\Epoch` (database, uploads, `secret_key`, `shell.json`,
   `logs\server.log`).
 - **Stop:** the app holds the server's stdin open; when it closes (on quit, or
-  by the OS when the app crashes) the server finishes its requests and stops.
+  by the OS when the app crashes) the server gives its requests up to 5 s and stops.
   A server that hasn't stopped after 6 s is killed, and on Windows a job
   object also ends it if the app crashes.
 - **One instance:** opening Epoch again brings up the running one.

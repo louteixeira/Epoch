@@ -57,8 +57,11 @@ class Printer(models.Model):
         host = self.moonraker_host.strip().rstrip("/")
         if not host.startswith(("http://", "https://")):
             host = f"http://{host}"
-        if urlsplit(host).port:
-            return host
+        try:
+            if urlsplit(host).port:
+                return host
+        except ValueError:
+            pass  # not a port; requests then reports the bad address
         return f"{host}:{self.moonraker_port}"
 
     def __str__(self):

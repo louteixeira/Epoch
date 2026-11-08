@@ -298,6 +298,10 @@ class PrinterViewSet(viewsets.ModelViewSet):
                         "message": f"Server returned error code {response.status_code}: {response.text}"
                     }, status=status.HTTP_400_BAD_REQUEST)
                 page = response.json().get("result", {}).get("jobs", [])
+                known = {job.get("job_id") for job in jobs}
+                # A short page is the last; one with nothing new means the printer ignores `start`
+                if not page or all(job.get("job_id") in known for job in page):
+                    break
                 jobs += page
                 if len(page) < HISTORY_PAGE:
                     break
@@ -329,9 +333,16 @@ class PrinterViewSet(viewsets.ModelViewSet):
 
                 # Try auto-detecting the spool from Gcode comments first. That reads the file on the
                 # printer, so a job already imported is only read again while it can still change:
-                # its filament is still being measured, or some of it has no spool yet
+                # its filament is still being measured, some of it has no spool yet, or its file
+                # couldn't be read last time (it then fell back to the mounted spool, which has no
+                # slicer material)
                 file_size = job.get("metadata", {}).get("size")
-                settled = not is_new and existing_job.filament_used_mm == filament_used_mm and not existing_job.needs_spool
+                settled = (
+                    not is_new
+                    and existing_job.filament_used_mm == filament_used_mm
+                    and not existing_job.needs_spool
+                    and not existing_job.spool_items.filter(source=PrintJobSpool.Source.AUTO, slicer_material="").exists()
+                )
                 detected_items = [] if settled else detect_spool_from_gcode(printer, filename, file_size, filament_used_mm)
 
                 status_str = job.get("status", "completed")

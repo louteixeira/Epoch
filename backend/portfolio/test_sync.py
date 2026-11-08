@@ -104,6 +104,35 @@ class MultiPrinterSyncTests(APITestCase):
         self.assertEqual(printer.moonraker_url, "http://10.0.0.1:7125")
         printer.moonraker_host = "10.0.0.1"
         self.assertEqual(printer.moonraker_url, "http://10.0.0.1:7125")
+        # Not a port: left for requests to turn down, which the views report as a 400
+        printer.moonraker_host = "printer.local:abc"
+        self.assertEqual(printer.moonraker_url, "http://printer.local:abc:7125")
+
+    def test_a_job_whose_file_was_unreadable_is_read_again(self):
+        self.history["10.0.0.1"][0]["metadata"] = {"size": 1000}
+        self.history["10.0.0.1"][0]["filament_used"] = 500
+        self.voron.mounted_spool = Spool.objects.create(material="PLA", color_hex="#FFFFFF")
+        self.voron.save()
+        self.sync(self.voron)  # the G-code read fails: the mounted spool stands in
+        self.assertFalse(PrintJob.objects.get(printer=self.voron).needs_spool)
+
+        requested = []
+        get = moonraker_history(self.history)
+        with patch("portfolio.views.requests.get", side_effect=lambda url, **kw: requested.append(url) or get(url, **kw)):
+            self.client.post(f"/api/printers/{self.voron.id}/sync_history/")
+        self.assertTrue([url for url in requested if "/server/files/gcodes/" in url])
+
+    def test_a_printer_that_ignores_start_is_read_once(self):
+        history = [dict(job(f"part{i}.gcode", 1_700_000_000 + i, 60), job_id=f"{i:06}") for i in range(1, 101)]
+
+        def get(url, **kwargs):
+            response = MagicMock(status_code=200, text="")
+            response.json.return_value = {"result": {"jobs": history}}
+            return response
+
+        with patch("portfolio.views.requests.get", side_effect=get):
+            response = self.client.post(f"/api/printers/{self.voron.id}/sync_history/")
+        self.assertEqual(response.data["imported_count"], 100)
 
     def test_a_failed_sync_records_nothing(self):
         failing = MagicMock(status_code=500, text="down")
