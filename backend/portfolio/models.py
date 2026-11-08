@@ -98,29 +98,39 @@ class SpoolQuerySet(models.QuerySet):
     def best_match(self, material, color_hex, printer=None):
         """
         The spool matching a slicer's filament: same material, and the exact
-        colour or else the closest one that's still visibly similar. Spools
-        loaded in the printer's filament slots are tried before the rest of the inventory.
+        colour or else the closest one that's still visibly similar. Empty
+        spools are skipped, and spools loaded in the printer's filament slots
+        are tried before the rest of the inventory. Among equally good matches,
+        a spool already in use wins over a fresh one, then the oldest.
         """
         if not material or not color_hex:
             return None
-        candidates = self.active().filter(material__iexact=material)
-        loaded = candidates.filter(printer_slots__printer=printer) if printer else candidates.none()
-        return loaded._closest_color(color_hex) or candidates._closest_color(color_hex)
+        loaded_ids = set(printer.slots.values_list("spool_id", flat=True)) if printer else set()
+        spools = [
+            spool
+            for spool in self.active().filter(material__iexact=material).prefetch_related("print_job_items")
+            if spool.remaining_weight_grams > 0
+        ]
+        spools.sort(key=lambda spool: (spool.used_weight_grams == 0, spool.id))
+        loaded = [spool for spool in spools if spool.id in loaded_ids]
+        return closest_color(loaded, color_hex) or closest_color(spools, color_hex)
 
-    def _closest_color(self, color_hex):
-        exact = self.filter(color_hex__iexact=color_hex).first()
-        if exact:
-            return exact
 
-        target = parse_hex_color(color_hex)
-        if not target:
-            return None
-        best, best_dist = None, COLOR_MATCH_THRESHOLD
-        for spool in self:
-            rgb = parse_hex_color(spool.color_hex)
-            if rgb and (dist := color_distance(target, rgb)) < best_dist:
-                best, best_dist = spool, dist
-        return best
+def closest_color(spools, color_hex):
+    """The first spool of the exact colour, else the first of the closest visibly similar one."""
+    exact = next((spool for spool in spools if spool.color_hex.lower() == color_hex.lower()), None)
+    if exact:
+        return exact
+
+    target = parse_hex_color(color_hex)
+    if not target:
+        return None
+    best, best_dist = None, COLOR_MATCH_THRESHOLD
+    for spool in spools:
+        rgb = parse_hex_color(spool.color_hex)
+        if rgb and (dist := color_distance(target, rgb)) < best_dist:
+            best, best_dist = spool, dist
+    return best
 
 
 class Spool(models.Model):
