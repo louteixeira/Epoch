@@ -4,7 +4,7 @@ use std::{
     io::{Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
     path::Path,
-    process::{Child, ChildStdin, Command, Stdio},
+    process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -39,7 +39,12 @@ pub struct Server {
     child: Child,
     // Held open for as long as the server should run; the server stops once it closes, which
     // the OS also does when the app crashes
-    stdin: Option<ChildStdin>,
+    #[cfg(not(windows))]
+    stdin: Option<std::process::ChildStdin>,
+    // On Windows a server thread blocked reading a pipe stalls its requests, so the server
+    // waits on this event, and on the app's process, instead
+    #[cfg(windows)]
+    stop: Option<job::Event>,
     // Stops the server even if the app crashes or Windows logs off before Drop runs
     #[cfg(windows)]
     _job: Option<job::Job>,
@@ -53,29 +58,33 @@ impl Server {
             .arg(port.to_string())
             .arg("--data-dir")
             .arg(data_dir)
-            .arg("--stop-with-stdin")
+            .arg("--stop-with-app")
             .env("JWT_REFRESH_DAYS", REFRESH_TOKEN_DAYS)
             // Only the app's own address, so other sites can't reach it through DNS rebinding
             .env("ALLOWED_HOSTS", "127.0.0.1,localhost")
-            .stdin(Stdio::piped())
             // It logs to the data folder's logs/server.log
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        #[cfg(not(windows))]
+        command.stdin(Stdio::piped());
         #[cfg(windows)]
-        {
+        let stop = {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
+            command.creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null());
+            // The name backend/serve.py opens
+            job::Event::named(&format!("Local\\EpochServerStop-{}", std::process::id()))
+        };
+        #[cfg_attr(windows, allow(unused_mut))]
         let mut child = command.spawn()?;
-        let stdin = child.stdin.take();
-        #[cfg(windows)]
-        let _job = job::Job::kill_on_close(&child);
         Ok(Self {
-            child,
-            stdin,
+            #[cfg(not(windows))]
+            stdin: child.stdin.take(),
             #[cfg(windows)]
-            _job,
+            stop,
+            #[cfg(windows)]
+            _job: job::Job::kill_on_close(&child),
+            child,
         })
     }
 
@@ -88,7 +97,12 @@ impl Drop for Server {
     /// Asks the server to stop, which gives requests under way up to 5 s, and ends it if it
     /// doesn't. A longer sync is cut off, which is safe: the next one picks up where it stopped.
     fn drop(&mut self) {
+        #[cfg(not(windows))]
         self.stdin.take();
+        #[cfg(windows)]
+        if let Some(stop) = &self.stop {
+            stop.set();
+        }
         let deadline = Instant::now() + STOP_WAIT;
         while Instant::now() < deadline {
             if self.has_exited() {
@@ -137,12 +151,41 @@ mod job {
 
     use windows_sys::Win32::{
         Foundation::{CloseHandle, HANDLE},
-        System::JobObjects::{
-            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-            SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        System::{
+            JobObjects::{
+                AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+                SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+            },
+            Threading::{CreateEventW, SetEvent},
         },
     };
+
+    /// A named event the server waits on: setting it asks the server to stop.
+    pub struct Event(HANDLE);
+
+    // The handle is only set, and closed once in Drop
+    unsafe impl Send for Event {}
+    unsafe impl Sync for Event {}
+
+    impl Event {
+        pub fn named(name: &str) -> Option<Self> {
+            let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+            // Manual reset, so it stays set however late the server looks
+            let handle = unsafe { CreateEventW(ptr::null(), 1, 0, name.as_ptr()) };
+            (!handle.is_null()).then_some(Self(handle))
+        }
+
+        pub fn set(&self) {
+            unsafe { SetEvent(self.0) };
+        }
+    }
+
+    impl Drop for Event {
+        fn drop(&mut self) {
+            unsafe { CloseHandle(self.0) };
+        }
+    }
 
     /// A Windows job object that ends its processes when its handle closes, which
     /// Windows does for us when the app exits for any reason.
