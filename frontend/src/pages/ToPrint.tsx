@@ -140,9 +140,8 @@ const PlannedCard: React.FC<CardProps> = ({ planned, rank, busy, uploadRules, on
                 setDragging(false);
                 const file = e.dataTransfer.files[0];
                 if (file && !uploading) dropFile(file);
-                // Not also the page's drop, which checks a new file
-                e.stopPropagation();
             }}
+            data-planned-card
             className={cn('group relative py-0 gap-0 hover:shadow-raised transition-shadow duration-200', dragging && 'ring-2 ring-primary', printed && 'opacity-80')}
         >
             <div className="aspect-[4/3] relative overflow-hidden bg-fill">
@@ -345,8 +344,11 @@ const ToPrint: React.FC<{ openId?: number | null }> = ({ openId }) => {
     useEffect(() => {
         if (!openId) return;
         // The card it's on, if it was added to the list since
-        Promise.all([api.getEstimate(openId), api.getPlannedPrints()])
-            .then(([estimate, queued]) => setOpened({ estimate, planned: queued.find(p => p.estimate?.id === estimate.id) ?? null }))
+        Promise.all([api.getEstimate(openId), api.getPlannedPrints(), api.getPlannedPrints(true)])
+            .then(([estimate, queued, printed]) => setOpened({
+                estimate,
+                planned: [...queued, ...printed].find(p => p.estimate?.id === estimate.id) ?? null,
+            }))
             .catch(() => setError('That estimate has been cleared. Check the file again.'));
     }, [openId]);
 
@@ -378,7 +380,9 @@ const ToPrint: React.FC<{ openId?: number | null }> = ({ openId }) => {
         if (problem) return setError(problem);
         setUploadProgress(0);
         try {
-            const estimate = await api.createEstimate(upload, file.name, printers[0]?.id ?? null, setUploadProgress);
+            // The printers may not have loaded yet when a file is dropped straight away
+            const printer = printers[0] ?? (await api.getPrinters())[0];
+            const estimate = await api.createEstimate(upload, file.name, printer?.id ?? null, setUploadProgress);
             setOpened({ estimate, planned: null });
         } catch (err) {
             setError(errorMessage(err, 'Upload failed. Check the file and try again.'));
@@ -443,6 +447,8 @@ const ToPrint: React.FC<{ openId?: number | null }> = ({ openId }) => {
             onDrop={(e) => {
                 e.preventDefault();
                 setDragging(false);
+                // A card takes a file dropped on it; an open sheet isn't a place to drop one
+                if ((e.target as Element).closest('[data-planned-card], [role="dialog"]')) return;
                 const file = e.dataTransfer.files[0];
                 if (file && !uploading) checkFile(file);
             }}

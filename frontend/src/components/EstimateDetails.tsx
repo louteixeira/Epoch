@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isAxiosError } from 'axios';
 import { AlertTriangle, Clock, Coins, Info, Scale } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { Estimate, EstimateNote, EstimateSlot, Printer, Spool } from '../api/endpoints';
@@ -82,7 +83,9 @@ const EstimateDetails: React.FC<Props> = ({ estimate, printers, spools, onChange
         try {
             onChange(await api.updateEstimate(estimate.id, data));
         } catch (err) {
-            setError(errorMessage(err, 'Could not update the estimate.'));
+            setError(isAxiosError(err) && err.response?.status === 404
+                ? 'This estimate has been deleted.'
+                : errorMessage(err, 'Could not update the estimate.'));
         } finally {
             setUpdating(false);
         }

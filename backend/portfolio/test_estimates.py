@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from .gcode_meta import (
@@ -17,8 +18,6 @@ from .gcode_meta import (
     parse_gcode_metadata,
     parse_slice_info,
 )
-from django.utils import timezone
-
 from .models import Estimate, PlannedPrint, Printer, PrintJob, Spool
 
 ORCA_GCODE = """\
