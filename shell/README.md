@@ -14,8 +14,10 @@ can't do live here; features go in `backend/` and `frontend/`.
   shows an error with a button to the log folder.
 - **Data:** `%APPDATA%\Epoch` (database, uploads, `secret_key`, `shell.json`,
   `logs\server.log`).
-- **Stop:** the app holds the server's stdin open; when it closes (on quit, or
-  by the OS when the app crashes) the server gives its requests up to 5 s and stops.
+- **Stop:** the server connects to a local port the app holds open; when it
+  closes (on quit, or by the OS when the app crashes) the server gives its
+  requests up to 5 s and stops. (Not stdin: on Windows a pipe read stalls the
+  server's requests.)
   A server that hasn't stopped after 6 s is killed, and on Windows a job
   object also ends it if the app crashes.
 - **One instance:** opening Epoch again brings up the running one.

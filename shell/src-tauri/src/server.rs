@@ -4,7 +4,7 @@ use std::{
     io::{Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
     path::Path,
-    process::{Child, ChildStdin, Command, Stdio},
+    process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -37,9 +37,9 @@ pub fn wait_for_port(port: u16) -> Result<(), String> {
 /// The running server. Dropping it stops the server.
 pub struct Server {
     child: Child,
-    // Held open for as long as the server should run; the server stops once it closes, which
-    // the OS also does when the app crashes
-    stdin: Option<ChildStdin>,
+    // The server connects to it and stops once it closes, which the OS also does when the app
+    // crashes. (Not a stdin pipe: on Windows a thread reading one stalls the server's requests.)
+    stop: Option<TcpListener>,
     // Stops the server even if the app crashes or Windows logs off before Drop runs
     #[cfg(windows)]
     _job: Option<job::Job>,
@@ -47,17 +47,19 @@ pub struct Server {
 
 impl Server {
     pub fn spawn(exe: &Path, port: u16, data_dir: &Path) -> std::io::Result<Self> {
+        let stop = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let mut command = Command::new(exe);
         command
             .arg("--port")
             .arg(port.to_string())
             .arg("--data-dir")
             .arg(data_dir)
-            .arg("--stop-with-stdin")
+            .arg("--stop-port")
+            .arg(stop.local_addr()?.port().to_string())
             .env("JWT_REFRESH_DAYS", REFRESH_TOKEN_DAYS)
             // Only the app's own address, so other sites can't reach it through DNS rebinding
             .env("ALLOWED_HOSTS", "127.0.0.1,localhost")
-            .stdin(Stdio::piped())
+            .stdin(Stdio::null())
             // It logs to the data folder's logs/server.log
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -67,13 +69,12 @@ impl Server {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child = command.spawn()?;
-        let stdin = child.stdin.take();
+        let child = command.spawn()?;
         #[cfg(windows)]
         let _job = job::Job::kill_on_close(&child);
         Ok(Self {
             child,
-            stdin,
+            stop: Some(stop),
             #[cfg(windows)]
             _job,
         })
@@ -88,7 +89,7 @@ impl Drop for Server {
     /// Asks the server to stop, which gives requests under way up to 5 s, and ends it if it
     /// doesn't. A longer sync is cut off, which is safe: the next one picks up where it stopped.
     fn drop(&mut self) {
-        self.stdin.take();
+        self.stop.take();
         let deadline = Instant::now() + STOP_WAIT;
         while Instant::now() < deadline {
             if self.has_exited() {

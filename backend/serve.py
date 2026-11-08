@@ -9,6 +9,7 @@ import argparse
 import logging
 import os
 import signal
+import socket
 import sys
 import threading
 from logging.handlers import RotatingFileHandler
@@ -20,9 +21,9 @@ def main():
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--data-dir", type=Path, help="where the database, uploads and logs go")
     parser.add_argument(
-        "--stop-with-stdin",
-        action="store_true",
-        help="stop once stdin closes: the app holds it open, so the server ends with the app even if it crashes",
+        "--stop-port",
+        type=int,
+        help="stop once the connection to this local port closes: the app holds it open, so the server ends with the app even if it crashes",
     )
     args = parser.parse_args()
 
@@ -49,10 +50,11 @@ def main():
 
     from epoch_project.wsgi import application
 
-    if args.stop_with_stdin:
+    if args.stop_port:
         # Started in the background, Ctrl+C can be ignored, which would also ignore the one below
         signal.signal(signal.SIGINT, signal.default_int_handler)
-        threading.Thread(target=stop_when_stdin_closes, daemon=True).start()
+        app = socket.create_connection(("127.0.0.1", args.stop_port))
+        threading.Thread(target=stop_when_closed, args=(app,), daemon=True).start()
 
     logging.getLogger(__name__).info("Serving on http://127.0.0.1:%s/", args.port)
     # Never 0.0.0.0: only this machine should reach it
@@ -60,10 +62,15 @@ def main():
     logging.getLogger(__name__).info("Stopped")
 
 
-def stop_when_stdin_closes():
-    """Waits for the end of stdin, then stops waitress as Ctrl+C would: it finishes the requests
-    under way (for up to 5 s) and serve() returns."""
-    while sys.stdin.buffer.read(1024):
+def stop_when_closed(app: socket.socket):
+    """Waits for the app to close its end, which the OS also does when the app crashes, then stops
+    waitress as Ctrl+C would: it finishes the requests under way (for up to 5 s) and serve()
+    returns. A socket, not stdin: on Windows a thread reading a pipe stalls the requests."""
+    try:
+        while app.recv(1024):
+            pass
+    except OSError:
+        # The app never accepts the connection, so closing its port resets it
         pass
     _thread.interrupt_main()
 
