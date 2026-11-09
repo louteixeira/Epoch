@@ -233,6 +233,7 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                             name="initial_weight_grams"
                             value={formData.initial_weight_grams}
                             onChange={handleChange}
+                            min="1"
                             className="w-full field"
                             required
                         />

@@ -730,7 +730,10 @@ class PrintJobViewSet(viewsets.ModelViewSet):
         action_type = request.data.get("action")
         spool_id = request.data.get("spool_id")
         material_used_g = round_grams(float(request.data.get("material_used_g", 0)))
-        
+        grams = [material_used_g] + [float(entry.get("material_used_g", 0)) for entry in request.data.get("spools", [])]
+        if any(g < 0 for g in grams):
+            return Response({"status": "error", "message": "Filament used can't be negative."}, status=status.HTTP_400_BAD_REQUEST)
+
         if action_type == "add":
             spool = Spool.objects.filter(id=spool_id).first()
             if not spool:
