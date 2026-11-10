@@ -1,30 +1,37 @@
-import React, { useEffect, useState } from 'react';
-import { Layers } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Layers, Repeat } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { PrinterSlot, Spool } from '../api/endpoints';
 import { slotMismatch, spoolLabel } from '@/lib/spools';
+import SwapSpoolModal from './SwapSpoolModal';
+import type { SwapTarget } from './SwapSpoolModal';
 
 interface Props {
     printerId: number;
     spools: Spool[];
+    // A swap changes spool weights and may archive one, so the inventory needs reloading
+    onSwapped?: () => void;
 }
 
 // The slots of the printer's multi-filament unit: what it reports in each, and the spool each is linked to.
 // Renders nothing for printers without one.
-const PrinterSlots: React.FC<Props> = ({ printerId, spools }) => {
+const PrinterSlots: React.FC<Props> = ({ printerId, spools, onSwapped }) => {
     const [slots, setSlots] = useState<PrinterSlot[]>([]);
     const [connected, setConnected] = useState(true);
     const [savingCode, setSavingCode] = useState<string | null>(null);
     const [error, setError] = useState('');
+    const [swapping, setSwapping] = useState<SwapTarget | null>(null);
 
     const show = (data: { connected: boolean; slots: PrinterSlot[] }) => {
         setSlots(data.slots);
         setConnected(data.connected);
     };
 
-    useEffect(() => {
+    const reload = useCallback(() => {
         api.getPrinterSlots(printerId).then(show).catch(console.error);
     }, [printerId]);
+
+    useEffect(reload, [reload]);
 
     const link = async (code: string, spool: number | null) => {
         setSavingCode(code);
@@ -65,7 +72,10 @@ const PrinterSlots: React.FC<Props> = ({ printerId, spools }) => {
             <div className="space-y-2">
                 {slots.map(slot => {
                     const suggestion = slot.spool === null ? spoolName(slot.suggested_spool) : null;
-                    const warning = mismatch(slot);
+                    const linked = spools.find(s => s.id === slot.spool);
+                    const warning = mismatch(slot) ?? (slot.probably_ran_out && linked
+                        ? `${spoolLabel(linked)} is about used up. If you've replaced it, record the swap.`
+                        : null);
                     return (
                         <div key={slot.code} className="bg-card rounded-lg px-3 py-2 shadow-card">
                             <div className="flex flex-wrap items-center gap-3">
@@ -104,6 +114,17 @@ const PrinterSlots: React.FC<Props> = ({ printerId, spools }) => {
                                         Link {suggestion}
                                     </button>
                                 )}
+                                {linked && (
+                                    <button
+                                        onClick={() => setSwapping({ printerId, code: slot.code, old: linked, suggested: slot.suggested_spool })}
+                                        disabled={savingCode === slot.code}
+                                        className="flex items-center gap-1 text-xs font-medium text-primary bg-primary/10 hover:bg-primary/15 px-2.5 py-1 rounded-full disabled:opacity-50"
+                                        title="The spool in this slot was replaced"
+                                    >
+                                        <Repeat size={12} />
+                                        Swapped…
+                                    </button>
+                                )}
                             </div>
                             {warning && <p className="text-xs text-warning font-medium mt-1.5">{warning}</p>}
                         </div>
@@ -111,6 +132,7 @@ const PrinterSlots: React.FC<Props> = ({ printerId, spools }) => {
                 })}
             </div>
             {error && <p className="text-xs text-destructive font-semibold">{error}</p>}
+            <SwapSpoolModal target={swapping} spools={spools} onClose={() => setSwapping(null)} onSwapped={() => { reload(); onSwapped?.(); }} />
         </div>
     );
 };

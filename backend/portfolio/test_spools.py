@@ -1,9 +1,11 @@
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 from urllib.parse import unquote
 
 from django.contrib.auth.models import User
 from django.db.models import ProtectedError
 from django.test import SimpleTestCase
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from .creality_cfs import parse_box
@@ -425,7 +427,7 @@ class PrinterSlotTests(SpoolTestCase):
 
         self.assertTrue(data["connected"])
         self.assertEqual(data["slots"][0], {
-            "code": "T1A", "material": "PETG", "color": "#FFFFFF", "spool": None, "suggested_spool": self.petg.id,
+            "code": "T1A", "material": "PETG", "color": "#FFFFFF", "spool": None, "suggested_spool": self.petg.id, "probably_ran_out": False,
         })
         # Light brown PLA: nothing like it in this inventory
         self.assertIsNone(data["slots"][2]["suggested_spool"])
@@ -434,7 +436,7 @@ class PrinterSlotTests(SpoolTestCase):
         with moonraker(box=BOX):
             data = self.client.put(self.url, {"code": "T1A", "spool": self.petg.id}, format="json").data
             self.assertEqual(data["slots"][0]["spool"], self.petg.id)
-            self.assertEqual(PrinterSlot.objects.get().spool, self.petg)
+            self.assertEqual(PrinterSlot.objects.get(code="T1A").spool, self.petg)
 
             data = self.client.put(self.url, {"code": "T1A", "spool": None}, format="json").data
             self.assertIsNone(data["slots"][0]["spool"])
@@ -451,7 +453,7 @@ class PrinterSlotTests(SpoolTestCase):
 
             self.assertFalse(data["connected"])
             self.assertEqual(data["slots"], [
-                {"code": "T1C", "material": None, "color": None, "spool": self.white.id, "suggested_spool": None},
+                {"code": "T1C", "material": None, "color": None, "spool": self.white.id, "suggested_spool": None, "probably_ran_out": False},
             ])
 
             # A slot it never reported can't be linked, but the stale link can be removed
@@ -464,7 +466,8 @@ class PrinterSlotTests(SpoolTestCase):
             data = self.client.put(self.url, {"code": "lane 10", "spool": self.white.id}, format="json").data
 
         self.assertEqual(data["slots"], [
-            {"code": "lane 10", "material": "PLA", "color": "#FFFFFF", "spool": self.white.id, "suggested_spool": self.white.id},
+            # A linked slot's suggestion is the spool it would be swapped for; there's no other white PLA
+            {"code": "lane 10", "material": "PLA", "color": "#FFFFFF", "spool": self.white.id, "suggested_spool": None, "probably_ran_out": False},
         ])
         self.assertEqual(Spool.objects.best_match("PLA", "#FEFEFE", printer=self.printer), self.white)
 
@@ -490,6 +493,73 @@ class SuggestedSpoolTests(SpoolTestCase):
     def test_filament_with_a_spool_has_no_suggestion(self):
         PrintJobSpool.objects.create(print_job=self.job, spool=self.white, slicer_material="PLA", slicer_color="#7C3AED", material_used_g=12)
         self.assertIsNone(self.spools()[0]["suggested_spool"])
+
+
+class SpoolSwapTests(SpoolTestCase):
+    """Two white PETG spools take turns in T1A; the printer can't tell them apart."""
+
+    def setUp(self):
+        super().setUp()
+        self.first = Spool.objects.create(material="PETG", color_hex="#FFFFFF", color_name="White")
+        self.second = Spool.objects.create(material="PETG", color_hex="#FFFFFF", color_name="White")
+        self.url = f"/api/printers/{self.printer.id}/"
+        with moonraker(box=BOX):
+            self.client.put(f"{self.url}slots/", {"code": "T1A", "spool": self.first.id}, format="json")
+        self.slot = PrinterSlot.objects.get(code="T1A")
+
+    def job(self, title, started_at, spool, source=AUTO):
+        job = PrintJob.objects.create(title=title, filename=f"{title}.gcode", printer=self.printer, started_at=started_at)
+        PrintJobSpool.objects.create(print_job=job, spool=spool, source=source, material_used_g=10)
+        return job
+
+    def swap(self, **data):
+        with moonraker(box=BOX):
+            return self.client.post(f"{self.url}swap_spool/", {"spool": self.second.id, **data}, format="json")
+
+    def test_prints_match_the_spool_loaded_when_they_ran(self):
+        before = self.slot.loads.get().loaded_at
+        self.assertEqual(self.swap(code="T1A", ran_out=False).status_code, 204)
+        after = self.slot.loads.get(spool=self.second).loaded_at
+
+        # Imported later, each print still goes to the spool that was in the slot then
+        self.assertEqual(Spool.objects.best_match("PETG", "#FFFFFF", self.printer, at=before), self.first)
+        self.assertEqual(Spool.objects.best_match("PETG", "#FFFFFF", self.printer, at=after), self.second)
+
+    def test_a_swap_noticed_later_moves_the_prints_since(self):
+        now = timezone.now()
+        older = self.job("older", now - timedelta(days=3), self.first)
+        since = self.job("since", now - timedelta(days=2), self.first)
+        later = self.job("later", now - timedelta(days=1), self.first)
+        chosen = self.job("chosen", now - timedelta(days=1), self.first, source=MANUAL)
+        self.slot.loads.update(loaded_at=now - timedelta(days=10))
+        # The print's sheet knows the slot its spool was in, and asks by spool and print
+        self.assertEqual(self.client.get(f"/api/print-jobs/{since.id}/").data["spools"][0]["slot"], "T1A")
+
+        self.assertEqual(self.swap(old_spool=self.first.id, since_job=since.id, ran_out=True).status_code, 204)
+
+        spools = {job.title: job.spool_items.get().spool_id for job in (older, since, later, chosen)}
+        # Only what Epoch matched itself moves; the user's own choice stays
+        self.assertEqual(spools, {"older": self.first.id, "since": self.second.id, "later": self.second.id, "chosen": self.first.id})
+        self.first.refresh_from_db()
+        self.assertIsNotNone(self.first.archived_at)
+        self.slot.refresh_from_db()
+        self.assertEqual(self.slot.spool, self.second)
+        self.assertEqual(Spool.objects.best_match("PETG", "#FFFFFF", self.printer, at=since.started_at), self.second)
+
+    def test_a_changed_slot_ends_its_link(self):
+        orange = {**BOX, "same_material": [["000003", "0FF8000", ["T1A"], "PETG"]],
+                  "T1": {**BOX["T1"], "color_value": ["0FF8000", "", "0BA552A", ""]}}
+        with moonraker(box=orange):
+            data = self.client.get(f"{self.url}slots/").data
+
+        self.assertIsNone(data["slots"][0]["spool"])
+        self.assertIsNotNone(self.slot.loads.get().unloaded_at)
+
+    def test_a_nearly_empty_spool_asks_whether_it_was_swapped(self):
+        self.job("big", timezone.now(), self.first).spool_items.update(material_used_g=980)
+        with moonraker(box=BOX):
+            slot = self.client.get(f"{self.url}slots/").data["slots"][0]
+        self.assertEqual((slot["probably_ran_out"], slot["suggested_spool"]), (True, self.second.id))
 
 
 class TrueBlackMigrationTests(APITestCase):

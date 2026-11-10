@@ -536,7 +536,7 @@ const SettingsPage: React.FC = () => {
                                         </div>
                                     </div>
 
-                                    <PrinterSlots printerId={printer.id} spools={spools} />
+                                    <PrinterSlots printerId={printer.id} spools={spools} onSwapped={() => api.getSpools().then(setSpools).catch(console.error)} />
 
                                     {/* Action Center (Test / Sync status) */}
                                     <div className="space-y-2 text-sm">
