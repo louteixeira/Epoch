@@ -8,6 +8,7 @@ export interface Printer {
     photo: string | null;
     moonraker_host: string;
     moonraker_port: number;
+    camera_url: string; // typed in Settings when Epoch can't find the camera itself
     mounted_spool: number | null;
     power_rating_watts: number;
     electricity_cost_per_kwh: number;
@@ -31,6 +32,24 @@ export interface Spool {
     price: string | null;
     is_active: boolean;
     archived_at: string | null;
+}
+
+// What a printer is doing now; only connected is sent when it can't be reached
+export interface PrinterLive {
+    connected: boolean;
+    state?: 'standby' | 'printing' | 'paused' | 'complete' | 'cancelled' | 'error';
+    filename?: string;
+    progress?: number; // 0 to 1
+    layer?: number | null;
+    total_layers?: number | null;
+    elapsed_seconds?: number;
+    remaining_seconds?: number | null;
+}
+
+// How to watch a printer's camera: an MJPEG stream, or Creality's WebRTC service
+export interface PrinterCamera {
+    kind: 'mjpeg' | 'creality' | null;
+    url: string | null;
 }
 
 // A filament slot of a printer: what the printer reports is loaded, and the spool it's linked to
@@ -242,6 +261,19 @@ export const api = {
     setPrinterSlot: async (id: number, code: string, spool: number | null) => {
         const response = await client.put<{ connected: boolean; slots: PrinterSlot[] }>(`/printers/${id}/slots/`, { code, spool });
         return response.data;
+    },
+    getPrinterLive: async (id: number) => {
+        const response = await client.get<PrinterLive>(`/printers/${id}/live/`);
+        return response.data;
+    },
+    getPrinterCamera: async (id: number) => {
+        const response = await client.get<PrinterCamera>(`/printers/${id}/camera/`);
+        return response.data;
+    },
+    // Passes the page's WebRTC offer to the printer's camera and returns its answer
+    sendCameraOffer: async (id: number, url: string, sdp: string) => {
+        const response = await client.post<{ sdp: string }>(`/printers/${id}/camera/offer/`, { url, sdp });
+        return response.data.sdp;
     },
     getMaterials: async () => {
         const response = await client.get<Material[]>('/materials/');

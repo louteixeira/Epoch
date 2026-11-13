@@ -30,6 +30,11 @@ class Printer(models.Model):
 
     moonraker_port = models.IntegerField(default=7125, help_text="Port of Moonraker server")
 
+    camera_url = models.CharField(
+        max_length=500, default="", blank=True,
+        help_text="Camera stream address, when Epoch can't find the camera itself",
+    )
+
     power_rating_watts = models.IntegerField(
         default=150, help_text="Average power consumption in Watts"
     )
