@@ -28,8 +28,13 @@ export const usePrintersLive = (printerIds: number[]) => {
         if (!visible || !key) return;
         const ids = key.split(',').map(Number);
         let cancelled = false;
+        let reading = false;
         const read = async () => {
+            // A printer that's off answers slowly; never ask again before it has
+            if (reading) return;
+            reading = true;
             const results = await Promise.all(ids.map(id => api.getPrinterLive(id).catch(() => ({ connected: false }))));
+            reading = false;
             if (!cancelled) setLive(Object.fromEntries(ids.map((id, i) => [id, results[i]])));
         };
         read();

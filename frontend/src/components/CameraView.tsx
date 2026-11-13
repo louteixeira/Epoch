@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils';
 
 // How long the printer gets to start sending video before the view says it can't
 const START_TIMEOUT_MS = 15000;
+// After a camera fails, it's tried again this long later
+const RETRY_MS = 10000;
 
 // The camera's offer goes in one piece, so its network addresses are gathered first
 const gathered = (peer: RTCPeerConnection) => new Promise<void>(resolve => {
@@ -38,6 +40,7 @@ const CrealityVideo: React.FC<{ printerId: number; url: string; onFail: () => vo
         (async () => {
             await peer.setLocalDescription(await peer.createOffer());
             await gathered(peer);
+            if (closed) return;
             const answer = await api.sendCameraOffer(printerId, url, peer.localDescription!.sdp);
             if (!closed) await peer.setRemoteDescription({ type: 'answer', sdp: answer });
         })().catch(() => {
@@ -51,6 +54,23 @@ const CrealityVideo: React.FC<{ printerId: number; url: string; onFail: () => vo
     }, [printerId, url, onFail]);
 
     return <video ref={video} autoPlay muted playsInline className="w-full h-full object-contain" />;
+};
+
+// An MJPEG stream never finishes loading, and a removed <img> keeps it open until it's
+// collected, so the stream is cut by clearing its src first
+const MjpegImage: React.FC<{ url: string; onFail: () => void }> = ({ url, onFail }) => {
+    const img = useRef<HTMLImageElement>(null);
+    useEffect(() => {
+        const element = img.current!;
+        element.addEventListener('error', onFail);
+        element.src = url;
+        return () => {
+            // Clearing src fires an error of its own, which isn't the camera failing
+            element.removeEventListener('error', onFail);
+            element.removeAttribute('src');
+        };
+    }, [url, onFail]);
+    return <img ref={img} alt="Printer camera" className="w-full h-full object-contain" />;
 };
 
 interface Props {
@@ -83,11 +103,18 @@ const CameraView: React.FC<Props> = ({ printerId, className }) => {
         return () => document.removeEventListener('visibilitychange', retry);
     }, []);
 
+    // A camera that dropped out, or wasn't up yet, gets another try
+    useEffect(() => {
+        if (!failed) return;
+        const timer = window.setTimeout(() => setFailed(false), RETRY_MS);
+        return () => window.clearTimeout(timer);
+    }, [failed]);
+
     const playing = visible && camera?.url && !failed;
     return (
         <div className={cn('relative bg-black overflow-hidden flex items-center justify-center', className)}>
             {playing && camera.kind === 'mjpeg' && (
-                <img src={camera.url!} alt="Printer camera" onError={onFail} className="w-full h-full object-contain" />
+                <MjpegImage url={camera.url!} onFail={onFail} />
             )}
             {playing && camera.kind === 'creality' && (
                 <CrealityVideo printerId={printerId} url={camera.url!} onFail={onFail} />

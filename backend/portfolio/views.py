@@ -16,7 +16,7 @@ from rest_framework.response import Response
 
 from . import makerworld
 from .filament_slots import read_slots
-from .printer_live import creality_answer, find_camera, kind_of, read_live
+from .printer_live import creality_answer, creality_signal_url, find_camera, read_live
 from .discovery import candidate_subnets, find_by_mdns, scan_subnets
 from .estimation import analyze_upload, create_estimate, purge_old_files
 from .grouping import PrintSuggester, gallery_cards
@@ -246,9 +246,8 @@ class PrinterViewSet(viewsets.ModelViewSet):
         printer = self.get_object()
         url = request.data.get("url", "")
         offer = request.data.get("sdp", "")
-        # Only the camera found for this printer, so the endpoint can't post elsewhere
-        camera = find_camera(printer.moonraker_url, printer.camera_url) if url and offer else None
-        if not camera or camera["url"] != url or kind_of(url) != "creality":
+        # Only this printer's camera address, so the endpoint can't post elsewhere
+        if not offer or url != creality_signal_url(printer.moonraker_url, printer.camera_url):
             return Response({"detail": "Not this printer's camera."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             return Response({"sdp": creality_answer(url, offer)})
