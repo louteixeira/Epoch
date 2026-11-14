@@ -10,6 +10,7 @@ import StatTile from './StatTile';
 import CostSummary from './CostSummary';
 import EditableTitle from './EditableTitle';
 import { Row, Section } from './InsetList';
+import VerdictButtons from './VerdictButtons';
 
 // The size of a job's or a print's sheet
 export const SHEET_CLASS = "max-w-4xl sm:max-w-4xl p-0 gap-0 overflow-hidden max-h-[calc(100dvh-2rem)]";
@@ -48,6 +49,20 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
         if (!job) return;
         const updated = await api.updatePrintJob(job.id, { print_name: name });
         if (onUpdate) onUpdate(updated);
+    };
+
+    // How it came out: 👍/👎 and a note, each saved as soon as it changes
+    const [note, setNote] = useState(job.notes ?? '');
+    const [verdictError, setVerdictError] = useState('');
+    const saveVerdict = async (change: Partial<PrintJob>) => {
+        setVerdictError('');
+        try {
+            const updated = await api.updatePrintJob(job.id, change);
+            if (onUpdate) onUpdate(updated);
+        } catch (err) {
+            console.error("Failed to save the verdict", err);
+            setVerdictError("Couldn't save that. Try again.");
+        }
     };
 
     // Puts the job in a print, a new one or none, then shows it as it is now
@@ -235,6 +250,30 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
                                 <StatTile icon={Scale} label="Material">{job.material_used_g || 0}g</StatTile>
                             </div>
                         </div>
+
+                        {/* How it came out; a 👎 counts a job the printer finished as failed */}
+                        {job.status !== 'printing' && (
+                            <Section title={job.status === 'success' ? 'How it came out' : 'Notes'}>
+                                {job.status === 'success' && <div className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                                    <span className="text-muted-foreground">
+                                        {job.rating === 5 ? 'Came out well' : job.rating === 1 ? 'Came out wrong' : job.rating ? `Rated ${job.rating} of 5` : 'Not judged yet'}
+                                    </span>
+                                    <VerdictButtons value={job.rating} onChange={rating => saveVerdict({ rating })} />
+                                </div>}
+                                <div className="px-4 py-2.5">
+                                    <textarea
+                                        value={note}
+                                        onChange={e => setNote(e.target.value)}
+                                        onBlur={() => note !== (job.notes ?? '') && saveVerdict({ notes: note })}
+                                        rows={2}
+                                        placeholder="Notes: what went wrong, what to change next time"
+                                        aria-label="Notes"
+                                        className="w-full bg-transparent text-sm text-foreground placeholder:text-subtle outline-none resize-none"
+                                    />
+                                </div>
+                            </Section>
+                        )}
+                        {verdictError && <p className="-mt-4 px-4 text-xs font-medium text-destructive">{verdictError}</p>}
 
                         {/* Filament */}
                         <Section
