@@ -1,14 +1,61 @@
 # Epoch
 
-Tracks 3D printers' print history, filament spools and print costs.
+**The print notebook that knows your spools.** Before a print: does the
+filament fit, and what will it cost? Afterwards: what did it cost, and what
+worked?
+
+Epoch syncs the print history of your Klipper printers, works out which spool
+each print used from the slicer's G-code, and keeps the grams, electricity and
+cost of every print. It runs on your own machine; nothing leaves your network
+except fetching MakerWorld pages you link.
+
+- **Prints**: every job from the printer, with its preview, time, outcome,
+  filament and cost; group repeats of the same model.
+- **Spools**: what's left on each, matched to prints by material and colour;
+  Creality CFS slots linked to spools.
+- **To Print**: a list of MakerWorld links or sliced files, each with its time,
+  grams and cost before you print it.
+- **Desktop app**: a window plus a tray widget for the last print and what
+  needs attention.
+
+## Supported printers
+
+Klipper printers with Moonraker. Tested on a **Creality Hi with the CFS**;
+other Klipper printers (Creality K1/K2, Voron, Sovol, …) should work but are
+untested. **Bambu Lab, OctoPrint and stock Prusa firmware are not supported
+yet.** Details, and exactly what Epoch reads from a printer:
+[docs/printers.md](docs/printers.md).
+
+## Install
+
+There are no release builds yet; build it yourself one of two ways.
+
+### Docker (any OS, runs in the browser)
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Open `http://<this machine>:8000` and create the first account (it becomes the
+admin; others are added from Settings). Data lives in the `epoch_data` volume.
+On Linux the container uses host networking so it can find printers; on Docker
+Desktop (Windows, macOS) set `DISCOVERY_SUBNET` in `.env`.
+
+### Desktop app (Windows)
+
+A Windows installer with a tray widget; it runs its own server on
+`127.0.0.1:47613`. Building it needs Rust (MSVC), Node 22+ and
+[uv](https://docs.astral.sh/uv/): see [shell/README.md](shell/README.md). The
+installer is not code-signed, so SmartScreen warns on first run.
+
+## Development
 
 | Folder | What |
 |---|---|
 | `backend/` | Django REST API; also serves the built frontend |
 | `frontend/` | React UI, used in the browser and the installed app |
 | `shell/` | Installable Windows app: window, tray, widget ([README](shell/README.md)) |
-
-## Development
 
 ```bash
 uv --directory backend run python manage.py runserver 8000
@@ -19,10 +66,6 @@ npm --prefix frontend run dev
 ```
 
 Tests: `uv --directory backend run pytest`.
-
-## Running
-
-With Docker: `docker compose up --build`.
 
 Without Docker, after building the frontend and running `collectstatic`:
 
