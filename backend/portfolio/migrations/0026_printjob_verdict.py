@@ -6,8 +6,11 @@ def forget_default_verdicts(apps, schema_editor):
     neither came from the user, so they are left for the user to fill in."""
     PrintJob = apps.get_model("portfolio", "PrintJob")
     synced = PrintJob.objects.exclude(moonraker_job_id=None)
-    synced.update(rating=None)
-    synced.filter(notes__startswith="Auto-imported from printer print history.").update(notes=None)
+    synced.filter(rating=5).update(rating=None)
+    for job in synced.filter(notes__startswith="Auto-imported from printer print history."):
+        if job.notes == f"Auto-imported from printer print history. (Original Job ID: {job.moonraker_job_id})":
+            job.notes = None
+            job.save(update_fields=["notes"])
 
 
 class Migration(migrations.Migration):

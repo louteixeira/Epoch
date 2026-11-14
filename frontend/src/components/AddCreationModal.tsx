@@ -252,7 +252,7 @@ const AddCreationModal: React.FC<AddCreationModalProps> = ({ isOpen, onClose, on
                                     <option value="4">⭐⭐⭐⭐ (Good)</option>
                                     <option value="3">⭐⭐⭐ (Average)</option>
                                     <option value="2">⭐⭐ (Poor)</option>
-                                    <option value="1">⭐ (Failed partially)</option>
+                                    <option value="1">⭐ (Came out wrong)</option>
                                 </select>
                             </div>
                         </div>

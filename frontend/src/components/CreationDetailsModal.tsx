@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, Clock, Scale, Printer as PrinterIcon, FileText, Sparkles, Layers } from 'lucide-react';
 import { api } from '../api/endpoints';
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -54,11 +54,14 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
     // How it came out: 👍/👎 and a note, each saved as soon as it changes
     const [note, setNote] = useState(job.notes ?? '');
     const [verdictError, setVerdictError] = useState('');
+    // Clicking 👍/👎 right after typing saves the note on blur too: only the last answer is shown
+    const lastVerdictSave = useRef(0);
     const saveVerdict = async (change: Partial<PrintJob>) => {
+        const request = ++lastVerdictSave.current;
         setVerdictError('');
         try {
             const updated = await api.updatePrintJob(job.id, change);
-            if (onUpdate) onUpdate(updated);
+            if (onUpdate && request === lastVerdictSave.current) onUpdate(updated);
         } catch (err) {
             console.error("Failed to save the verdict", err);
             setVerdictError("Couldn't save that. Try again.");
@@ -258,7 +261,7 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
                                     <span className="text-muted-foreground">
                                         {job.rating === 5 ? 'Came out well' : job.rating === 1 ? 'Came out wrong' : job.rating ? `Rated ${job.rating} of 5` : 'Not judged yet'}
                                     </span>
-                                    <VerdictButtons value={job.rating} onChange={rating => saveVerdict({ rating })} />
+                                    <VerdictButtons value={job.rating} onChange={rating => saveVerdict({ rating, notes: note })} />
                                 </div>}
                                 <div className="px-4 py-2.5">
                                     <textarea

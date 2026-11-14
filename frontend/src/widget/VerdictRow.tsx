@@ -30,6 +30,7 @@ const VerdictRow: React.FC<Props> = ({ job, onChanged }) => {
         } catch (err) {
             console.error(err);
             setError("Couldn't save that. Try again.");
+        } finally {
             setSaving(false);
         }
     };
