@@ -15,6 +15,7 @@ from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from . import makerworld
+from .failures import failure_stats
 from .filament_slots import read_slots
 from .discovery import candidate_subnets, find_by_mdns, scan_subnets
 from .estimation import analyze_upload, create_estimate, purge_old_files
@@ -369,7 +370,6 @@ class PrinterViewSet(viewsets.ModelViewSet):
                         filename=filename,
                         moonraker_job_id=job_id,
                         printer=printer,
-                        notes=f"Auto-imported from printer print history. (Original Job ID: {job_id})"
                     )
                     imported_count += 1
 
@@ -591,6 +591,9 @@ class PrintJobViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(outcome=outcome)
         if self.request.query_params.get("needs_spool"):
             queryset = queryset.needing_spool()
+        # The tray asks how these went
+        if self.request.query_params.get("needs_verdict"):
+            queryset = queryset.needing_verdict()
         # The jobs that make one print
         if (print_id := self.request.query_params.get("print", "")).isdecimal():
             queryset = queryset.filter(print=print_id).order_by("-started_at", "-id")
@@ -616,6 +619,11 @@ class PrintJobViewSet(viewsets.ModelViewSet):
             "gallery_cards_needing_spool": len(gallery_cards(successes.needing_spool())),
             "successes": list(successes.values("started_at", "material_used_g")),
         })
+
+    @action(detail=False, methods=["get"])
+    def failures(self, request):
+        """What failed prints cost per month, and how often each material and printer fails."""
+        return Response(failure_stats())
 
     @action(detail=False, methods=["get"])
     def gallery(self, request):
