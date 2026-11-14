@@ -3,7 +3,6 @@ from urllib.parse import urlsplit
 
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import Q
 from django.utils import timezone
 
 from .costs import compute_cost
@@ -237,10 +236,6 @@ class PrintJobQuerySet(models.QuerySet):
     def needing_spool(self):
         """Prints with filament that isn't tied to a spool, or with no filament recorded at all."""
         return self.filter(spool_items__spool=None).distinct()
-
-    def failed(self):
-        """Jobs that went wrong: the printer stopped them, or the user gave a 👎 to one it called done."""
-        return self.filter(Q(outcome__in=["FAILURE", "ABORTED"]) | Q(rating=PrintJob.THUMBS_DOWN))
 
     def needing_verdict(self):
         """Recently finished jobs the printer called done that the user hasn't judged yet."""
