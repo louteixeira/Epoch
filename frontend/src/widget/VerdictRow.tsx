@@ -61,15 +61,23 @@ const VerdictRow: React.FC<Props> = ({ job, onChanged }) => {
             {rating === THUMBS_DOWN && (
                 <form
                     onSubmit={e => { e.preventDefault(); save(THUMBS_DOWN, note.trim()); }}
-                    className="flex items-center gap-2 pl-[3.25rem]"
+                    className="flex items-end gap-2 pl-[3.25rem]"
                 >
-                    <input
+                    {/* Wraps, so what's typed stays in view; Enter saves, Shift+Enter starts a new line */}
+                    <textarea
                         autoFocus
+                        rows={3}
                         value={note}
                         onChange={e => setNote(e.target.value)}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                                e.preventDefault();
+                                e.currentTarget.form?.requestSubmit();
+                            }
+                        }}
                         placeholder="What went wrong? (optional)"
                         aria-label="What went wrong"
-                        className="field flex-1 min-w-0 py-1 text-xs"
+                        className="field flex-1 min-w-0 py-1 text-xs resize-none"
                     />
                     <button
                         type="submit"
