@@ -169,10 +169,17 @@ class PrintJobSpoolSerializer(serializers.ModelSerializer):
         job = obj.print_job
         if not obj.spool_id or not job.printer_id:
             return None
-        load = SpoolLoad.objects.filter(
-            spool=obj.spool_id, slot__printer=job.printer_id, loaded_at__lte=job.started_at,
-        ).exclude(unloaded_at__lte=job.started_at).select_related("slot").first()
-        return load.slot.code if load else None
+        # Each printer's slot history is read once per response, not once per filament
+        cache = self.context.setdefault("spool_loads", {}) if self.context is not None else {}
+        if job.printer_id not in cache:
+            cache[job.printer_id] = list(
+                SpoolLoad.objects.filter(slot__printer=job.printer_id)
+                .values_list("spool_id", "slot__code", "loaded_at", "unloaded_at")
+            )
+        return next((
+            code for spool_id, code, loaded_at, unloaded_at in cache[job.printer_id]
+            if spool_id == obj.spool_id and loaded_at <= job.started_at and (unloaded_at is None or unloaded_at > job.started_at)
+        ), None)
 
     def get_suggested_spool(self, obj):
         if obj.spool_id:

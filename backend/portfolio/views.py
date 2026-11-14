@@ -315,9 +315,6 @@ class PrinterViewSet(viewsets.ModelViewSet):
         if not old or old.spool_id == new.id:
             return Response({"detail": "No other spool was in that slot then."}, status=status.HTTP_400_BAD_REQUEST)
         old.slot.swap(old.spool, new, at, ran_out=bool(request.data.get("ran_out")))
-        for print_job in PrintJob.objects.filter(spool_items__spool=new, printer=printer, started_at__gte=at).distinct():
-            print_job.material_used_g = print_job.filament_total()
-            print_job.save(update_fields=["material_used_g"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def _slots_response(self, printer, reported, slots, links):

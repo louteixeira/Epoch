@@ -518,10 +518,11 @@ class SpoolSwapTests(SpoolTestCase):
 
     def test_prints_match_the_spool_loaded_when_they_ran(self):
         before = self.slot.loads.get().loaded_at
-        self.assertEqual(self.swap(code="T1A", ran_out=False).status_code, 204)
+        self.assertEqual(self.swap(code="T1A", ran_out=True).status_code, 204)
         after = self.slot.loads.get(spool=self.second).loaded_at
 
-        # Imported later, each print still goes to the spool that was in the slot then
+        # Imported later, each print still goes to the spool that was in the slot then,
+        # even the one that ran out and left the inventory
         self.assertEqual(Spool.objects.best_match("PETG", "#FFFFFF", self.printer, at=before), self.first)
         self.assertEqual(Spool.objects.best_match("PETG", "#FFFFFF", self.printer, at=after), self.second)
 

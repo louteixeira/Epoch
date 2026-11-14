@@ -76,7 +76,9 @@ const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, f
             material_used_g: i.material_used_g,
         }))));
 
-    const lowSpools = spools.filter(isRunningLow);
+    // A spool already asked about as probably swapped isn't listed again as running low
+    const askedToSwap = new Set(filament.flatMap(f => f.slots.filter(s => s.probably_ran_out).map(s => s.spool)));
+    const lowSpools = spools.filter(s => isRunningLow(s) && !askedToSwap.has(s.id));
     type SlotIssue = { printerId: number; printerName: string; slot: PrinterSlot; linked?: Spool; problem: string; fix: Spool | null; swap?: boolean };
     const slotIssues = filament.flatMap(({ printerId, printerName, connected, slots }) => slots.flatMap((slot): SlotIssue[] => {
         const linked = spool(slot.spool);

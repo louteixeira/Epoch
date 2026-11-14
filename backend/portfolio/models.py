@@ -2,7 +2,7 @@ from datetime import datetime, timezone as dt_timezone
 from urllib.parse import urlsplit
 
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from .costs import compute_cost
@@ -122,6 +122,7 @@ class PrinterSlot(models.Model):
         self.seen_material, self.seen_color, self.seen_at = material, color, timezone.now()
         self.save(update_fields=["seen_material", "seen_color", "seen_at"])
 
+    @transaction.atomic
     def swap(self, old, new, at, ran_out):
         """
         The old spool came out of the slot at `at` and the new one went in. Filament
@@ -190,9 +191,11 @@ class SpoolQuerySet(models.QuerySet):
         The spool matching a slicer's filament: same material, and the exact
         colour or else the closest one that's still visibly similar. Empty
         spools are skipped, and spools loaded in the printer's filament slots
-        (at that time, for a print that ran then) are tried before the rest of
-        the inventory. Among equally good matches, a spool already in use wins
-        over a fresh one, then the oldest.
+        are tried before the rest of the inventory. Among equally good matches,
+        a spool already in use wins over a fresh one, then the oldest.
+
+        For a print that ran at `at`, the spools loaded then come first, even
+        one that has since run out and left the inventory: it was there then.
         """
         if not material or not color_hex:
             return None
@@ -200,7 +203,11 @@ class SpoolQuerySet(models.QuerySet):
             loads = SpoolLoad.objects.filter(slot__printer=printer, loaded_at__lte=at).filter(
                 models.Q(unloaded_at=None) | models.Q(unloaded_at__gt=at)
             )
-            loaded_ids = set(loads.values_list("spool_id", flat=True))
+            then = Spool.objects.filter(id__in=loads.values("spool_id"), material__iexact=material).order_by("id")
+            loaded = closest_color(list(then), color_hex)
+            if loaded:
+                return loaded
+            loaded_ids = set()
         else:
             loaded_ids = set(printer.slots.values_list("spool_id", flat=True)) if printer else set()
         spools = [
