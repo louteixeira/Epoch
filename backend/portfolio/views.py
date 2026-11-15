@@ -1,4 +1,5 @@
 import re
+import threading
 import requests
 from datetime import datetime, timezone as dt_timezone
 from django.core.files.base import ContentFile
@@ -16,6 +17,7 @@ from rest_framework.response import Response
 
 from . import makerworld
 from .filament_slots import read_slots
+from .printer_live import creality_answer, creality_signal_url, find_camera, read_live
 from .discovery import candidate_subnets, find_by_mdns, scan_subnets
 from .estimation import analyze_upload, create_estimate, purge_old_files
 from .grouping import PrintSuggester, gallery_cards
@@ -232,11 +234,41 @@ def describe_filament(item):
 
 # Jobs asked of Moonraker's history per request
 HISTORY_PAGE = 100
+SYNC_LOCK = threading.Lock()
 
 
 class PrinterViewSet(viewsets.ModelViewSet):
     queryset = Printer.objects.all().order_by("name")
     serializer_class = PrinterSerializer
+
+    @action(detail=True)
+    def live(self, request, pk=None):
+        """What the printer is doing now: state, file, progress, layer and time left."""
+        printer = self.get_object()
+        status_now = read_live(printer.moonraker_url) if printer.moonraker_host else None
+        return Response({"connected": status_now is not None, **(status_now or {})})
+
+    @action(detail=True)
+    def camera(self, request, pk=None):
+        """Where and how to watch the printer's camera; kind is null when it has none."""
+        printer = self.get_object()
+        if not printer.moonraker_host and not printer.camera_url:
+            return Response({"kind": None, "url": None})
+        return Response(find_camera(printer.moonraker_url, printer.camera_url))
+
+    @action(detail=True, methods=["post"], url_path="camera/offer")
+    def camera_offer(self, request, pk=None):
+        """Passes the page's WebRTC offer to a Creality camera and returns its answer."""
+        printer = self.get_object()
+        url = request.data.get("url", "")
+        offer = request.data.get("sdp", "")
+        # Only this printer's camera address, so the endpoint can't post elsewhere
+        if not offer or url != creality_signal_url(printer.moonraker_url, printer.camera_url):
+            return Response({"detail": "Not this printer's camera."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            return Response({"sdp": creality_answer(url, offer)})
+        except (requests.RequestException, ValueError, KeyError, TypeError):
+            return Response({"detail": "The camera didn't answer."}, status=status.HTTP_502_BAD_GATEWAY)
 
     @action(detail=True, methods=["post"])
     def test_connection(self, request, pk=None):
@@ -338,7 +370,17 @@ class PrinterViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def sync_history(self, request, pk=None):
-        printer = self.get_object()
+        return self.sync_printer_history(self.get_object())
+
+    @staticmethod
+    def sync_printer_history(printer):
+        """Imports the printer's history; also run by printer_watch when a print ends.
+        One sync at a time, so two can't import the same job twice."""
+        with SYNC_LOCK:
+            return PrinterViewSet._sync_printer_history(printer)
+
+    @staticmethod
+    def _sync_printer_history(printer):
         if not printer.moonraker_host:
             return Response(
                 {"status": "error", "message": "Moonraker host not configured for this printer."},
