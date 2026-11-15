@@ -35,6 +35,7 @@ from .gcode_meta import (
 from .materials import DEFAULT_MATERIAL, MATERIALS, mm_to_grams, round_grams
 from .models import (
     Estimate, PlannedPrint, Printer, PrinterSlot, Print, PrintCategory, PrintJob, PrintJobArtifact, Spool, PrintJobSpool,
+    SpoolLoad,
 )
 from .serializers import (
     EstimateSerializer,
@@ -153,7 +154,20 @@ def save_gcode_thumbnail(print_job, header_bytes):
         print_job.thumbnail.save(f"{print_job.id}.png", ContentFile(image))
 
 
-def detect_spool_from_gcode(printer, filename, file_size, measured_mm=None):
+# Share of a spool's weight left at which Epoch asks whether it was swapped
+RAN_OUT_SHARE = 0.05
+
+
+def observe_slots(printer):
+    """What the printer reports in its slots right now (None when it can't say),
+    recorded on its slots so links the report contradicts are ended."""
+    reported = read_slots(printer.moonraker_url) if printer.moonraker_host else None
+    for slot in reported or []:
+        PrinterSlot.objects.get_or_create(printer=printer, code=slot["code"])[0].observe(slot["material"], slot["color"])
+    return reported
+
+
+def detect_spool_from_gcode(printer, filename, file_size, measured_mm=None, started_at=None):
     """
     Reads the G-code footer config block from Moonraker and matches each
     filament's type and colour to a Spool in our inventory. A filament nothing
@@ -173,7 +187,7 @@ def detect_spool_from_gcode(printer, filename, file_size, measured_mm=None):
     detected_items = []
     for filament in parse_gcode_metadata(fetch_gcode(printer, filename, start_byte, file_size))["filaments"]:
         detected_items.append({
-            "spool": Spool.objects.best_match(filament["type"], filament["color"], printer=printer),
+            "spool": Spool.objects.best_match(filament["type"], filament["color"], printer=printer, at=started_at),
             "material": filament["type"] or "",
             "color": filament["color"] or "",
             "weight_g": filament["grams"],
@@ -291,9 +305,10 @@ class PrinterViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get", "put"])
     def slots(self, request, pk=None):
         """The printer's filament slots: what the printer says is loaded in each,
-        and the spool each is linked to. PUT {code, spool} links or unlinks one."""
+        and the spool each is linked to. PUT {code, spool} links or unlinks one.
+        A link the printer's report contradicts is ended on the way."""
         printer = self.get_object()
-        reported = read_slots(printer.moonraker_url) if printer.moonraker_host else None
+        reported = observe_slots(printer)
         slots = {slot["code"]: slot for slot in reported or []}
         links = {slot.code: slot.spool_id for slot in printer.slots.exclude(spool=None)}
 
@@ -303,18 +318,55 @@ class PrinterViewSet(viewsets.ModelViewSet):
             # Only slots the printer has, or ones linked while it had them
             if (code not in slots and code not in links) or (spool_id and not spool):
                 return Response({"detail": "Unknown slot or spool."}, status=status.HTTP_400_BAD_REQUEST)
-            PrinterSlot.objects.update_or_create(printer=printer, code=code, defaults={"spool": spool})
+            PrinterSlot.objects.get_or_create(printer=printer, code=code)[0].link(spool)
             links[code] = spool.id if spool else None
+        return self._slots_response(printer, reported, slots, links)
 
+    @action(detail=True, methods=["post"])
+    def swap_spool(self, request, pk=None):
+        """
+        POST {code, spool, ran_out, since_job?}: the spool in a slot was swapped
+        for another. Without since_job it happened just now; with it, just before
+        that print, and the filament Epoch gave the old spool since then moves to
+        the new one. ran_out takes the old spool out of the inventory. From a
+        print, {old_spool, since_job} can stand for the slot: the one that held it then.
+        """
+        printer = self.get_object()
+        new = Spool.objects.active().filter(id=request.data.get("spool")).first()
+        job = printer.print_jobs.filter(id=request.data["since_job"]).first() if request.data.get("since_job") else None
+        at = job.started_at if job else timezone.now()
+        loads = SpoolLoad.objects.filter(slot__printer=printer, loaded_at__lte=at).filter(Q(unloaded_at=None) | Q(unloaded_at__gt=at))
+        if request.data.get("code"):
+            loads = loads.filter(slot__code=request.data["code"])
+        elif request.data.get("old_spool"):
+            loads = loads.filter(spool=request.data["old_spool"])
+        else:
+            loads = loads.none()
+        old = loads.first()
+        if not new or (request.data.get("since_job") and not job):
+            return Response({"detail": "Unknown spool or print."}, status=status.HTTP_400_BAD_REQUEST)
+        if not old or old.spool_id == new.id:
+            return Response({"detail": "No other spool was in that slot then."}, status=status.HTTP_400_BAD_REQUEST)
+        old.slot.swap(old.spool, new, at, ran_out=bool(request.data.get("ran_out")))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def _slots_response(self, printer, reported, slots, links):
         # Linked slots the printer doesn't report stay listed, so they can be unlinked
         for code, spool_id in links.items():
             if spool_id:
                 slots.setdefault(code, {"code": code, "material": None, "color": None})
 
+        spools = {spool.id: spool for spool in Spool.objects.filter(id__in=links.values()).prefetch_related("print_job_items")}
         for slot in slots.values():
-            suggestion = Spool.objects.best_match(slot["material"], slot["color"])
-            slot["spool"] = links.get(slot["code"])
+            linked = spools.get(links.get(slot["code"]))
+            # For an empty slot: the spool to link; for a linked one: the spool it was likely swapped for
+            suggestion = Spool.objects.exclude(id=getattr(linked, "id", None)).best_match(
+                slot["material"] or getattr(linked, "material", None), slot["color"] or getattr(linked, "color_hex", None)
+            )
+            slot["spool"] = linked.id if linked else None
             slot["suggested_spool"] = suggestion.id if suggestion else None
+            # Weight is only an estimate, so a spool this close to empty may already have been replaced
+            slot["probably_ran_out"] = bool(linked) and linked.remaining_weight_grams <= RAN_OUT_SHARE * linked.initial_weight_grams
         return Response({"connected": reported is not None, "slots": sorted(slots.values(), key=lambda s: s["code"])})
 
     @action(detail=True, methods=["post"])
@@ -337,6 +389,8 @@ class PrinterViewSet(viewsets.ModelViewSet):
             )
             
         url = f"{printer.moonraker_url}/server/history/list"
+        # Before matching, so a spool the printer reports gone is no longer taken for new prints
+        observe_slots(printer)
 
         try:
             # The whole history, a page at a time (Moonraker sends at most this many per request)
@@ -395,7 +449,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
                     and not existing_job.needs_spool
                     and not existing_job.spool_items.filter(source=PrintJobSpool.Source.AUTO, slicer_material="").exists()
                 )
-                detected_items = [] if settled else detect_spool_from_gcode(printer, filename, file_size, filament_used_mm)
+                detected_items = [] if settled else detect_spool_from_gcode(printer, filename, file_size, filament_used_mm, started_at)
 
                 status_str = job.get("status", "completed")
                 if status_str == "completed":
@@ -749,7 +803,7 @@ class PrintJobViewSet(viewsets.ModelViewSet):
         except Exception:
             pass
             
-        detected_items = detect_spool_from_gcode(printer, print_job.filename, file_size, print_job.filament_used_mm)
+        detected_items = detect_spool_from_gcode(printer, print_job.filename, file_size, print_job.filament_used_mm, print_job.started_at)
         if not detected_items:
             return Response(
                 {"status": "error", "message": "Could not read any filament from the G-code. Ensure the printer is online and the file is still on it."},

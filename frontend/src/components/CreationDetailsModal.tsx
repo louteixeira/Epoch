@@ -10,6 +10,8 @@ import StatTile from './StatTile';
 import CostSummary from './CostSummary';
 import EditableTitle from './EditableTitle';
 import { Row, Section } from './InsetList';
+import SwapSpoolModal from './SwapSpoolModal';
+import type { SwapTarget } from './SwapSpoolModal';
 import VerdictButtons from './VerdictButtons';
 
 // The size of a job's or a print's sheet
@@ -39,6 +41,15 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
     const [updating, setUpdating] = useState(false);
     const [localSpools, setLocalSpools] = useState<PrintJobSpoolItem[]>([]);
     const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+    const [swapping, setSwapping] = useState<SwapTarget | null>(null);
+
+    // After a swap found from this print: its filament may now be on the new spool
+    const reloadAfterSwap = async () => {
+        api.getSpools().then(setSpools).catch(console.error);
+        const updated = await api.getPrintJob(job.id);
+        setLocalSpools(updated.spools ? [...updated.spools] : []);
+        if (onUpdate) onUpdate(updated);
+    };
 
     // The prints this job could be added to
     const [prints, setPrints] = useState<Print[]>([]);
@@ -147,6 +158,7 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
             slicer_material: '',
             slicer_color: '',
             suggested_spool: null,
+            slot: null,
             material_used_g: localSpools.length === 0 ? (job?.material_used_g || 0) : 0,
         };
         setLocalSpools(prev => [...prev, newItem]);
@@ -302,9 +314,32 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
                                                 className="w-4 h-4 rounded-full flex-shrink-0 shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)]"
                                                 style={{ backgroundColor: item.spool_color_hex || undefined }}
                                             />
-                                            <span className="font-medium text-foreground truncate">
-                                                {item.spool_name} {item.spool_material} <span className="text-muted-foreground font-normal">({item.spool_brand})</span>
-                                            </span>
+                                            <div className="min-w-0">
+                                                <span className="block font-medium text-foreground truncate">
+                                                    {item.spool_name} {item.spool_material} <span className="text-muted-foreground font-normal">({item.spool_brand})</span>
+                                                </span>
+                                                {/* A swap noticed late: this print already ran on the next spool */}
+                                                {item.slot && spools.some(s => s.id === item.spool) && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={updating}
+                                                        onClick={() => setSwapping({
+                                                            printerId: job.printer,
+                                                            code: item.slot!,
+                                                            old: spools.find(s => s.id === item.spool)!,
+                                                            // Most likely another spool of the same filament
+                                                            suggested: spools.find(s => s.id !== item.spool
+                                                                && s.material === item.spool_material
+                                                                && s.color_hex.toLowerCase() === item.spool_color_hex?.toLowerCase()
+                                                                && s.weight_remaining_g > 0)?.id ?? null,
+                                                            sinceJob: { id: job.id, name: jobTitle(job) },
+                                                        })}
+                                                        className="text-xs text-primary hover:underline disabled:opacity-50"
+                                                    >
+                                                        Spool swapped before this print?
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
                                     ) : (
                                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -488,6 +523,7 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
                         </Section>
                     </div>
                 </div>
+                <SwapSpoolModal target={swapping} spools={spools} onClose={() => setSwapping(null)} onSwapped={reloadAfterSwap} />
         </>
     );
 };

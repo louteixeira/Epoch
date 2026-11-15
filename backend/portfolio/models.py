@@ -1,13 +1,16 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from urllib.parse import urlsplit
 
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from .costs import compute_cost
 from .gcode_meta import color_distance, parse_hex_color
 from .materials import DEFAULT_MATERIAL, MATERIAL_CHOICES, round_grams
+
+# When a slot's first known spool went in: before any print
+LOADED_ALL_ALONG = datetime(2000, 1, 1, tzinfo=dt_timezone.utc)
 
 # Largest squared RGB distance at which two colours still count as the same
 # filament: about 63 steps in total, so near-identical shades only
@@ -89,30 +92,129 @@ class PrinterSlot(models.Model):
         "Spool", on_delete=models.SET_NULL, null=True, blank=True, related_name="printer_slots"
     )
 
+    # What the printer last reported in the slot, to notice when that changes
+    seen_material = models.CharField(max_length=20, blank=True, default="")
+
+    seen_color = models.CharField(max_length=7, blank=True, default="")
+
+    seen_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["printer", "code"], name="unique_slot_per_printer"),
         ]
 
+    def link(self, spool, at=None):
+        """Puts the spool in the slot (None empties it), ending what was loaded before.
+        A slot's first spool counts as loaded all along, as nothing else is known about it."""
+        if spool == self.spool:
+            return
+        at = at or timezone.now()
+        loaded_at = at if self.loads.exists() else LOADED_ALL_ALONG
+        self.loads.filter(unloaded_at=None).update(unloaded_at=at)
+        if spool:
+            self.loads.create(spool=spool, loaded_at=loaded_at)
+        self.spool = spool
+        self.save(update_fields=["spool"])
+
+    def observe(self, material, color):
+        """Records what the printer reports in the slot. A link the report contradicts
+        is ended: the slot turned empty, or its material or colour changed."""
+        material, color = material or "", color or ""
+        changed = self.seen_at and (material.upper(), color.upper()) != (self.seen_material.upper(), self.seen_color.upper())
+        if self.spool and (not material or changed):
+            self.link(None)
+        self.seen_material, self.seen_color, self.seen_at = material, color, timezone.now()
+        self.save(update_fields=["seen_material", "seen_color", "seen_at"])
+
+    @transaction.atomic
+    def swap(self, old, new, at, ran_out):
+        """
+        The old spool came out of the slot at `at` and the new one went in. Filament
+        Epoch matched to the old spool from then on moves to the new one; filament
+        the user assigned stays. A spool that ran out leaves the inventory.
+        """
+        load = self.loads.filter(spool=old, loaded_at__lte=at).filter(
+            models.Q(unloaded_at=None) | models.Q(unloaded_at__gt=at)
+        ).first()
+        if not load:
+            raise ValueError(f"{old} wasn't in {self.code} then.")
+        until = load.unloaded_at
+        if until is None:
+            self.link(new, at=at)
+        else:
+            # A swap found later: the spool that followed went in earlier than recorded
+            load.unloaded_at = at
+            load.save(update_fields=["unloaded_at"])
+            following = self.loads.filter(spool=new, loaded_at=until).first()
+            if following:
+                following.loaded_at = at
+                following.save(update_fields=["loaded_at"])
+            else:
+                self.loads.create(spool=new, loaded_at=at, unloaded_at=until)
+
+        items = PrintJobSpool.objects.filter(
+            source=PrintJobSpool.Source.AUTO, spool=old,
+            print_job__printer=self.printer, print_job__started_at__gte=at,
+        )
+        if until:
+            items = items.filter(print_job__started_at__lt=until)
+        items.update(spool=new)
+        if ran_out:
+            old.archive()
+
     def __str__(self):
         return f"{self.printer.name} {self.code}"
+
+
+class SpoolLoad(models.Model):
+    """A spool's time in a printer slot: the slot's history, so each print is
+    matched to the spool that was loaded when it ran."""
+
+    slot = models.ForeignKey(PrinterSlot, on_delete=models.CASCADE, related_name="loads")
+
+    spool = models.ForeignKey("Spool", on_delete=models.CASCADE, related_name="loads")
+
+    loaded_at = models.DateTimeField()
+
+    # Empty while it's still in the slot
+    unloaded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["loaded_at"]
+
+    def __str__(self):
+        return f"{self.spool} in {self.slot}"
 
 
 class SpoolQuerySet(models.QuerySet):
     def active(self):
         return self.filter(archived_at__isnull=True)
 
-    def best_match(self, material, color_hex, printer=None):
+    def best_match(self, material, color_hex, printer=None, at=None):
         """
         The spool matching a slicer's filament: same material, and the exact
         colour or else the closest one that's still visibly similar. Empty
         spools are skipped, and spools loaded in the printer's filament slots
         are tried before the rest of the inventory. Among equally good matches,
         a spool already in use wins over a fresh one, then the oldest.
+
+        For a print that ran at `at`, the spools loaded then come first, even
+        one that has since run out and left the inventory: it was there then.
         """
         if not material or not color_hex:
             return None
-        loaded_ids = set(printer.slots.values_list("spool_id", flat=True)) if printer else set()
+        if printer and at:
+            loads = SpoolLoad.objects.filter(slot__printer=printer, loaded_at__lte=at).filter(
+                models.Q(unloaded_at=None) | models.Q(unloaded_at__gt=at)
+            )
+            then = Spool.objects.filter(id__in=loads.values("spool_id"), material__iexact=material).order_by("id")
+            loaded = closest_color(list(then), color_hex)
+            if loaded:
+                return loaded
+            loaded_ids = set()
+        else:
+            loaded_ids = set(printer.slots.values_list("spool_id", flat=True)) if printer else set()
         spools = [
             spool
             for spool in self.active().filter(material__iexact=material).prefetch_related("print_job_items")
@@ -174,7 +276,8 @@ class Spool(models.Model):
         self.archived_at = timezone.now()
         self.save(update_fields=["archived_at"])
         self.mounted_printers.update(mounted_spool=None)
-        self.printer_slots.update(spool=None)
+        for slot in self.printer_slots.all():
+            slot.link(None)
 
     @property
     def remaining_weight_grams(self):

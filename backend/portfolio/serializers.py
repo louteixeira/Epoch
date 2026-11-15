@@ -7,7 +7,7 @@ from .estimation import summarize
 from .grouping import PrintSuggester, same_model
 from .materials import round_grams
 from .models import (
-    Estimate, PlannedPrint, Printer, Spool, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool,
+    Estimate, PlannedPrint, Printer, Spool, SpoolLoad, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool,
 )
 
 
@@ -158,10 +158,28 @@ class PrintJobSpoolSerializer(serializers.ModelSerializer):
     # For filament without a spool: the one that matches it best now, as the inventory may
     # have changed since the print was imported
     suggested_spool = serializers.SerializerMethodField()
+    # The printer slot the spool was in when the print ran, so a swap can be recorded from the print
+    slot = serializers.SerializerMethodField()
 
     class Meta:
         model = PrintJobSpool
         fields = "__all__"
+
+    def get_slot(self, obj):
+        job = obj.print_job
+        if not obj.spool_id or not job.printer_id:
+            return None
+        # Each printer's slot history is read once per response, not once per filament
+        cache = self.context.setdefault("spool_loads", {}) if self.context is not None else {}
+        if job.printer_id not in cache:
+            cache[job.printer_id] = list(
+                SpoolLoad.objects.filter(slot__printer=job.printer_id)
+                .values_list("spool_id", "slot__code", "loaded_at", "unloaded_at")
+            )
+        return next((
+            code for spool_id, code, loaded_at, unloaded_at in cache[job.printer_id]
+            if spool_id == obj.spool_id and loaded_at <= job.started_at and (unloaded_at is None or unloaded_at > job.started_at)
+        ), None)
 
     def get_suggested_spool(self, obj):
         if obj.spool_id:

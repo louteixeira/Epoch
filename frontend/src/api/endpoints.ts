@@ -58,7 +58,19 @@ export interface PrinterSlot {
     material: string | null;
     color: string | null;
     spool: number | null;
+    // Unlinked: the spool to link; linked: the one it was most likely swapped for
     suggested_spool: number | null;
+    // The linked spool is about used up, so it may already have been replaced
+    probably_ran_out: boolean;
+}
+
+// A spool in a slot was replaced: now, or (since_job) just before that print
+export interface SpoolSwap {
+    spool: number;
+    ran_out: boolean;
+    code?: string;
+    old_spool?: number;
+    since_job?: number;
 }
 
 // One filament of a print. Without a spool, only what the G-code said is known
@@ -73,6 +85,7 @@ export interface PrintJobSpoolItem {
     slicer_color: string;
     material_used_g: number;
     suggested_spool: number | null; // without a spool: the one that matches best now
+    slot: string | null; // the printer slot its spool was in when the print ran
 }
 
 export interface PrintJob {
@@ -296,6 +309,9 @@ export const api = {
     setPrinterSlot: async (id: number, code: string, spool: number | null) => {
         const response = await client.put<{ connected: boolean; slots: PrinterSlot[] }>(`/printers/${id}/slots/`, { code, spool });
         return response.data;
+    },
+    swapSpool: async (printerId: number, swap: SpoolSwap) => {
+        await client.post(`/printers/${printerId}/swap_spool/`, swap);
     },
     getPrinterLive: async (id: number) => {
         const response = await client.get<PrinterLive>(`/printers/${id}/live/`);

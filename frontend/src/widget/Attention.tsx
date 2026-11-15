@@ -3,6 +3,8 @@ import { CheckCircle2, ChevronRight } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { PrintJob, PrintJobSpoolItem, PrinterSlot, Spool } from '../api/endpoints';
 import RemainingBar from '../components/RemainingBar';
+import SwapSpoolModal from '../components/SwapSpoolModal';
+import type { SwapTarget } from '../components/SwapSpoolModal';
 import { appLink, NEEDS_SPOOL_VIEW } from '@/lib/links';
 import { openInApp } from '@/lib/shell';
 import { isRunningLow, slotMismatch, spoolLabel } from '@/lib/spools';
@@ -34,11 +36,11 @@ const Swatch: React.FC<{ color: string | null; empty?: boolean; size?: string }>
     />
 );
 
-const ActionButton: React.FC<{ onClick: () => void; disabled?: boolean; children: React.ReactNode }> = ({ onClick, disabled, children }) => (
+const ActionButton: React.FC<{ onClick: () => void; disabled?: boolean; className?: string; children: React.ReactNode }> = ({ onClick, disabled, className = 'max-w-[60%] truncate', children }) => (
     <button
         onClick={onClick}
         disabled={disabled}
-        className="shrink-0 max-w-[60%] truncate text-xs font-medium text-primary bg-primary/10 hover:bg-primary/15 px-2.5 py-1 rounded-full disabled:opacity-50"
+        className={cn(className, "shrink-0 text-xs font-medium text-primary bg-primary/10 hover:bg-primary/15 px-2.5 py-1 rounded-full disabled:opacity-50")}
     >
         {children}
     </button>
@@ -52,6 +54,7 @@ const Row: React.FC<{ children: React.ReactNode }> = ({ children }) => <div clas
 const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, filament, needingVerdict, onChanged }) => {
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState('');
+    const [swapping, setSwapping] = useState<SwapTarget | null>(null);
     const spool = (id: number | null) => spools.find(s => s.id === id);
 
     const run = async (key: string, fix: () => Promise<unknown>) => {
@@ -76,11 +79,18 @@ const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, f
             material_used_g: i.material_used_g,
         }))));
 
-    const lowSpools = spools.filter(isRunningLow);
-    const slotIssues = filament.flatMap(({ printerId, printerName, connected, slots }) => slots.flatMap(slot => {
+    // A spool already asked about as probably swapped isn't listed again as running low
+    const askedToSwap = new Set(filament.flatMap(f => f.slots.filter(s => s.probably_ran_out).map(s => s.spool)));
+    const lowSpools = spools.filter(s => isRunningLow(s) && !askedToSwap.has(s.id));
+    type SlotIssue = { printerId: number; printerName: string; slot: PrinterSlot; linked?: Spool; problem: string; fix: Spool | null; swap?: boolean };
+    const slotIssues = filament.flatMap(({ printerId, printerName, connected, slots }) => slots.flatMap((slot): SlotIssue[] => {
         const linked = spool(slot.spool);
         const mismatch = slotMismatch(slot, linked, connected);
         if (mismatch) return [{ printerId, printerName, slot, linked, problem: mismatch, fix: null }];
+        // Going by weight alone, which drifts: only the user knows whether it was replaced
+        if (linked && slot.probably_ran_out) {
+            return [{ printerId, printerName, slot, linked, problem: 'About used up. Replaced it?', fix: null, swap: true }];
+        }
         // Loaded, but Epoch doesn't know from which spool
         if (connected && slot.material && !slot.spool) {
             return [{ printerId, printerName, slot, linked, problem: 'No spool linked', fix: spool(slot.suggested_spool) ?? null }];
@@ -147,7 +157,7 @@ const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, f
                     </button>
                 )}
 
-                {slotIssues.map(({ printerId, printerName, slot, linked, problem, fix }) => (
+                {slotIssues.map(({ printerId, printerName, slot, linked, problem, fix, swap }) => (
                     <Row key={`${printerId}-${slot.code}`}>
                         <Swatch color={linked?.color_hex ?? slot.color} empty={!linked && !slot.material} size="w-7 h-7" />
                         <div className="min-w-0 flex-1">
@@ -158,7 +168,16 @@ const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, f
                             <p className="text-xs text-warning truncate">{showPrinterName ? `${printerName}: ` : ''}{problem}</p>
                         </div>
                         <div className="self-center">
-                            {fix ? (
+                            {swap && linked ? (
+                                // A short label, so it keeps its width where a spool name may be cut short
+                                <ActionButton
+                                    className="whitespace-nowrap"
+                                    onClick={() => setSwapping({ printerId, code: slot.code, old: linked, suggested: slot.suggested_spool })}
+                                    disabled={busy !== null}
+                                >
+                                    Swapped…
+                                </ActionButton>
+                            ) : fix ? (
                                 <ActionButton
                                     onClick={() => run(`slot-${printerId}-${slot.code}`, () => api.setPrinterSlot(printerId, slot.code, fix.id))}
                                     disabled={busy !== null}
@@ -186,6 +205,7 @@ const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, f
                 ))}
             </div>
             {error && <p className="px-1 text-xs font-medium text-destructive">{error}</p>}
+            <SwapSpoolModal target={swapping} spools={spools} onClose={() => setSwapping(null)} onSwapped={onChanged} />
         </div>
     );
 };
