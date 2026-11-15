@@ -143,7 +143,7 @@ const RecentFailure: React.FC<{ failure: FailureStats['recent_failures'][number]
     );
 };
 
-// The home page: what failed prints cost, and which material or printer they come from
+// The home page, Overview: what failed prints cost, and which material or printer they come from
 const Portfolio: React.FC = () => {
     const [stats, setStats] = useState<FailureStats | null>(null);
     const [error, setError] = useState('');
@@ -159,7 +159,7 @@ const Portfolio: React.FC = () => {
 
     const openJob = (id: number) => api.getPrintJob(id).then(setJob).catch(console.error);
 
-    const header = <PageHeader title="Failures" subtitle="What prints that went wrong cost you, and where they come from." />;
+    const header = <PageHeader title="Overview" subtitle="How your prints are going, and what the ones that went wrong cost you." />;
 
     if (!stats) {
         return (
@@ -191,20 +191,23 @@ const Portfolio: React.FC = () => {
             {header}
 
             {/* What failures cost: this month first, the year beside it, then month by month */}
-            <section className="bg-card rounded-2xl shadow-card p-5 sm:p-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-5">
-                    <Lost label={`Lost in ${monthName(thisMonth.month, 'long')}`} counts={thisMonth} lead />
-                    <Lost label="Lost over 12 months" counts={year} />
-                </div>
-                {year.failed ? (
-                    <LostChart months={stats.months} />
-                ) : (
-                    <div className="h-full min-h-32 rounded-xl bg-success/10 text-success flex flex-col items-center justify-center gap-2 p-6 text-center">
-                        <PartyPopper size={22} />
-                        <p className="text-sm font-medium">No failed prints in the last 12 months.</p>
+            <div className="pt-2 space-y-3">
+                <h2 className="text-xl font-semibold text-foreground">What failures cost</h2>
+                <section className="bg-card rounded-2xl shadow-card p-5 sm:p-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-5">
+                        <Lost label={`Lost in ${monthName(thisMonth.month, 'long')}`} counts={thisMonth} lead />
+                        <Lost label="Lost over 12 months" counts={year} />
                     </div>
-                )}
-            </section>
+                    {year.failed ? (
+                        <LostChart months={stats.months} />
+                    ) : (
+                        <div className="h-full min-h-32 rounded-xl bg-success/10 text-success flex flex-col items-center justify-center gap-2 p-6 text-center">
+                            <PartyPopper size={22} />
+                            <p className="text-sm font-medium">No failed prints in the last 12 months.</p>
+                        </div>
+                    )}
+                </section>
+            </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
                 <Card title="Recent failures" hint={stats.recent_failures.length ? 'Open one to see what it used, or note what went wrong.' : null}>
