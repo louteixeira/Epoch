@@ -17,6 +17,7 @@ dependencies = [
     "python-dotenv>=1.2.1",
     "requests>=2.34.2",
     "waitress>=3.0.2",
+    "websocket-client>=1.8",
     "whitenoise>=6.11.0",
     "zeroconf>=0.151.5",
 ]

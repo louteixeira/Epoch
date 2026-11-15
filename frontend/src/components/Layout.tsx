@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChartColumn, Disc, Settings, Box, LogOut, PanelLeft, ListTodo } from 'lucide-react';
+import { ChartColumn, Disc, Settings, Box, LogOut, PanelLeft, ListTodo, Video } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '@/lib/utils';
 import AppIcon from './AppIcon';
@@ -17,6 +17,7 @@ const navItems = [
     { id: 'creations', label: 'Creations', icon: Box },
     { id: 'to-print', label: 'To Print', icon: ListTodo },
     { id: 'inventory', label: 'Inventory', icon: Disc },
+    { id: 'live', label: 'Live', icon: Video },
 ];
 
 const settingsItem = { id: 'settings', label: 'Settings', icon: Settings };

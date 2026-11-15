@@ -49,6 +49,10 @@ def main():
     from waitress import serve
 
     from epoch_project.wsgi import application
+    from portfolio import printer_watch
+
+    # Prints that end are synced while this runs; nothing is polled (see printer_watch)
+    printer_watch.start()
 
     if args.stop_port:
         # Started in the background, Ctrl+C can be ignored, which would also ignore the one below

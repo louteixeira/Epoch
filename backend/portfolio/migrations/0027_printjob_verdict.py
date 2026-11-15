@@ -16,7 +16,7 @@ def forget_default_verdicts(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('portfolio', '0025_spool_initial_weight_min'),
+        ('portfolio', '0026_printer_camera_url'),
     ]
 
     operations = [

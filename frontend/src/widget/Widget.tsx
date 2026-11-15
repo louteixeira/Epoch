@@ -10,11 +10,14 @@ import { cn, timeAgo } from '@/lib/utils';
 import Attention from './Attention';
 import type { PrinterFilament } from './Attention';
 import EstimateDrop from './EstimateDrop';
+import NowPrinting from './NowPrinting';
+import { ACTIVE_STATES, usePrintersLive } from '@/lib/live';
 
 // Opening the widget reloads it, but not again within this long (focus and visibility both fire)
 const RELOAD_GAP_MS = 5000;
-// Opening it also syncs printers whose history is older than this, at most once per this long
-const AUTO_SYNC_AFTER_MS = 15 * 60 * 1000;
+// Opening it also syncs, quietly, printers whose history is older than this, at most once per
+// this long. Prints that end while the app runs are synced as they end (backend/portfolio/printer_watch.py)
+const AUTO_SYNC_AFTER_MS = 5 * 60 * 1000;
 // Prints needing a spool shown here; the rest are a link to Creations
 const PRINTS_SHOWN = 3;
 
@@ -47,23 +50,35 @@ const oldestSync = (printers: Printer[]) => {
     return times.map(t => new Date(t!).getTime()).reduce((a, b) => Math.min(a, b));
 };
 
-const SyncBar: React.FC<{ data: WidgetData; syncing: boolean; failed: string[]; onSync: () => void }> = ({ data, syncing, failed, onSync }) => {
+interface SyncState {
+    running: boolean;
+    // Printers the last sync couldn't reach
+    failed: string[];
+    // Started by opening the widget, not by Sync now: no progress text, and a printer
+    // that's off (as one often is) is mentioned in passing, not as a warning
+    quiet: boolean;
+}
+
+const SyncBar: React.FC<{ data: WidgetData; sync: SyncState; onSync: () => void }> = ({ data, sync, onSync }) => {
     const synced = oldestSync(data.printers);
     const { lastPrint } = data;
+    const { running, failed, quiet } = sync;
+    const syncedText = synced ? `History synced ${timeAgo(synced)}` : 'History not synced yet';
     return (
         <div className="px-1 space-y-0.5">
             <div className="flex items-center justify-between gap-2">
-                <p className={cn('text-xs truncate', failed.length ? 'text-warning font-medium' : 'text-muted-foreground')}>
-                    {syncing ? 'Syncing print history…'
-                        : failed.length ? `Couldn't reach ${failed.join(', ')}`
-                        : synced ? `History synced ${timeAgo(synced)}` : 'History not synced yet'}
+                <p className={cn('text-xs truncate', failed.length && !quiet ? 'text-warning font-medium' : 'text-muted-foreground')}>
+                    {running && !quiet ? 'Syncing print history…'
+                        : failed.length && !quiet ? `Couldn't reach ${failed.join(', ')}`
+                        : failed.length ? `${syncedText} · ${failed.join(', ')} offline`
+                        : syncedText}
                 </p>
                 <button
                     onClick={onSync}
-                    disabled={syncing}
+                    disabled={running}
                     className="shrink-0 flex items-center gap-1 text-xs font-medium text-primary hover:underline disabled:opacity-50 disabled:no-underline"
                 >
-                    <RotateCw size={12} className={cn(syncing && 'animate-spin')} />
+                    <RotateCw size={12} className={cn(running && 'animate-spin')} />
                     Sync now
                 </button>
             </div>
@@ -86,11 +101,12 @@ const Widget: React.FC = () => {
     const { isAuthenticated, isLoading } = useAuth();
     const [data, setData] = useState<WidgetData | null>(null);
     const [error, setError] = useState('');
-    const [syncing, setSyncing] = useState(false);
-    const [failed, setFailed] = useState<string[]>([]);
+    const [syncState, setSyncState] = useState<SyncState>({ running: false, failed: [], quiet: false });
     const lastLoad = useRef(0);
     const lastAutoSync = useRef(0);
     const syncingRef = useRef(false);
+    const live = usePrintersLive(data ? syncable(data.printers).map(p => p.id) : []);
+    const printing = data ? syncable(data.printers).filter(p => ACTIVE_STATES.includes(live[p.id]?.state ?? '')) : [];
 
     const load = useCallback(async () => {
         lastLoad.current = Date.now();
@@ -127,10 +143,10 @@ const Widget: React.FC = () => {
         }
     }, []);
 
-    const sync = useCallback(async (printers: Printer[]) => {
+    const sync = useCallback(async (printers: Printer[], quiet = false) => {
         if (syncingRef.current || !printers.length) return;
         syncingRef.current = true;
-        setSyncing(true);
+        setSyncState(state => ({ ...state, running: true, quiet }));
         const unreachable: string[] = [];
         // One at a time: each sync reads files from its printer
         for (const printer of printers) {
@@ -140,9 +156,8 @@ const Widget: React.FC = () => {
                 unreachable.push(printer.name);
             }
         }
-        setFailed(unreachable);
         syncingRef.current = false;
-        setSyncing(false);
+        setSyncState({ running: false, failed: unreachable, quiet });
         await load();
     }, [load]);
 
@@ -152,7 +167,7 @@ const Widget: React.FC = () => {
         const stale = syncable(loaded.printers).filter(isStale);
         if (stale.length) {
             lastAutoSync.current = Date.now();
-            sync(stale);
+            sync(stale, true);
         }
     }, [load, sync]);
 
@@ -209,10 +224,19 @@ const Widget: React.FC = () => {
                     {data && (
                         <>
                             {syncable(data.printers).length > 0 && (
-                                <SyncBar data={data} syncing={syncing} failed={failed} onSync={() => sync(syncable(data.printers))} />
+                                <SyncBar data={data} sync={syncState} onSync={() => sync(syncable(data.printers))} />
                             )}
                             {data.printers.length === 0 && (
                                 <p className="px-1 text-sm text-subtle">Add a printer in Epoch's settings to import its prints.</p>
+                            )}
+                            {printing.length > 0 && (
+                                <Section title="Now Printing">
+                                    <div className="space-y-2">
+                                        {printing.map(printer => (
+                                            <NowPrinting key={printer.id} printer={printer} live={live[printer.id]} showPrinterName={data.printers.length > 1} />
+                                        ))}
+                                    </div>
+                                </Section>
                             )}
                             <Section title="Needs Attention">
                                 <Attention
