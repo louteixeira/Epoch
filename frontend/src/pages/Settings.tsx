@@ -71,6 +71,7 @@ const SettingsPage: React.FC = () => {
                 configs[p.id] = {
                     moonraker_host: p.moonraker_host || '',
                     moonraker_port: p.moonraker_port || 7125,
+                    camera_url: p.camera_url || '',
                     mounted_spool: p.mounted_spool || null,
                     power_rating_watts: p.power_rating_watts || 150,
                     electricity_cost_per_kwh: p.electricity_cost_per_kwh || 0.25,
@@ -151,6 +152,7 @@ const SettingsPage: React.FC = () => {
                 ...original,
                 moonraker_host: config.moonraker_host || '',
                 moonraker_port: Number(config.moonraker_port || 7125),
+                camera_url: (config.camera_url || '').trim(),
                 mounted_spool: config.mounted_spool ? Number(config.mounted_spool) : null,
                 power_rating_watts: Number(config.power_rating_watts || 150),
                 electricity_cost_per_kwh: Number(config.electricity_cost_per_kwh || 0.25),
@@ -583,6 +585,18 @@ const SettingsPage: React.FC = () => {
                                                 className="w-full field font-mono bg-card"
                                             />
                                         </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">Camera</label>
+                                        <input
+                                            type="text"
+                                            value={config.camera_url ?? ''}
+                                            onChange={e => handleConfigChange(printer.id, 'camera_url', e.target.value)}
+                                            placeholder="Found automatically"
+                                            className="w-full field font-mono bg-card"
+                                        />
+                                        <p className="mt-1 text-[11px] text-subtle">Only if Epoch can't find it: an MJPEG stream address, e.g. http://192.168.1.100:8080/?action=stream</p>
                                     </div>
 
                                     <div className="grid grid-cols-2 gap-3">

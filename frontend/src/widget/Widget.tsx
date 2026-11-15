@@ -10,6 +10,8 @@ import { cn, timeAgo } from '@/lib/utils';
 import Attention from './Attention';
 import type { PrinterFilament } from './Attention';
 import EstimateDrop from './EstimateDrop';
+import NowPrinting from './NowPrinting';
+import { ACTIVE_STATES, usePrintersLive } from '@/lib/live';
 
 // Opening the widget reloads it, but not again within this long (focus and visibility both fire)
 const RELOAD_GAP_MS = 5000;
@@ -90,6 +92,8 @@ const Widget: React.FC = () => {
     const lastLoad = useRef(0);
     const lastAutoSync = useRef(0);
     const syncingRef = useRef(false);
+    const live = usePrintersLive(data ? syncable(data.printers).map(p => p.id) : []);
+    const printing = data ? syncable(data.printers).filter(p => ACTIVE_STATES.includes(live[p.id]?.state ?? '')) : [];
 
     const load = useCallback(async () => {
         lastLoad.current = Date.now();
@@ -210,6 +214,15 @@ const Widget: React.FC = () => {
                             )}
                             {data.printers.length === 0 && (
                                 <p className="px-1 text-sm text-subtle">Add a printer in Epoch's settings to import its prints.</p>
+                            )}
+                            {printing.length > 0 && (
+                                <Section title="Now Printing">
+                                    <div className="space-y-2">
+                                        {printing.map(printer => (
+                                            <NowPrinting key={printer.id} printer={printer} live={live[printer.id]} showPrinterName={data.printers.length > 1} />
+                                        ))}
+                                    </div>
+                                </Section>
                             )}
                             <Section title="Needs Attention">
                                 <Attention
