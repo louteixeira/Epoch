@@ -1,4 +1,5 @@
 import re
+import threading
 import requests
 from datetime import datetime, timezone as dt_timezone
 from django.core.files.base import ContentFile
@@ -219,6 +220,7 @@ def describe_filament(item):
 
 # Jobs asked of Moonraker's history per request
 HISTORY_PAGE = 100
+SYNC_LOCK = threading.Lock()
 
 
 class PrinterViewSet(viewsets.ModelViewSet):
@@ -316,7 +318,17 @@ class PrinterViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def sync_history(self, request, pk=None):
-        printer = self.get_object()
+        return self.sync_printer_history(self.get_object())
+
+    @staticmethod
+    def sync_printer_history(printer):
+        """Imports the printer's history; also run by printer_watch when a print ends.
+        One sync at a time, so two can't import the same job twice."""
+        with SYNC_LOCK:
+            return PrinterViewSet._sync_printer_history(printer)
+
+    @staticmethod
+    def _sync_printer_history(printer):
         if not printer.moonraker_host:
             return Response(
                 {"status": "error", "message": "Moonraker host not configured for this printer."},
