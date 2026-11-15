@@ -1,3 +1,4 @@
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 from django.core.validators import MinValueValidator
@@ -241,6 +242,11 @@ class PrintJobQuerySet(models.QuerySet):
         """Prints with filament that isn't tied to a spool, or with no filament recorded at all."""
         return self.filter(spool_items__spool=None).distinct()
 
+    def needing_verdict(self):
+        """Recently finished jobs the printer called done that the user hasn't judged yet."""
+        since = timezone.now() - PrintJob.VERDICT_WINDOW
+        return self.filter(outcome="SUCCESS", rating=None, ended_at__gte=since)
+
 
 class PrintJob(models.Model):
     """
@@ -271,10 +277,17 @@ class PrintJob(models.Model):
         max_length=20, choices=OUTCOME_CHOICES, default="SUCCESS"
     )
 
+    # The tray's 👍/👎 after a print: 5 and 1 on the same 1-5 scale a print logged by hand gets
+    THUMBS_UP = 5
+    THUMBS_DOWN = 1
+    # How long after a print the tray still asks how it went
+    VERDICT_WINDOW = timedelta(days=7)
+
     rating = models.IntegerField(
         choices=[(1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5")],
-        default=5,
-        help_text="Rating of the print",
+        null=True,
+        blank=True,
+        help_text="How the print came out, 1 (failed) to 5; empty until the user says",
     )
 
     notes = models.TextField(blank=True, null=True, help_text="Notes about the print")

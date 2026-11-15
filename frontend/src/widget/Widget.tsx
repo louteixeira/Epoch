@@ -28,6 +28,7 @@ interface WidgetData {
     needingSpoolCount: number;
     lastPrint: PrintJob | null;
     filament: PrinterFilament[];
+    needingVerdict: PrintJob[];
 }
 
 const syncable = (printers: Printer[]) => printers.filter(p => p.moonraker_host);
@@ -110,11 +111,12 @@ const Widget: React.FC = () => {
     const load = useCallback(async () => {
         lastLoad.current = Date.now();
         try {
-            const [printers, spools, needing, latest] = await Promise.all([
+            const [printers, spools, needing, latest, verdicts] = await Promise.all([
                 api.getPrinters(),
                 api.getSpools(),
                 api.getPrintJobsPage(1, PRINTS_SHOWN, { outcome: 'SUCCESS', needs_spool: true }),
                 api.getPrintJobsPage(1, 1),
+                api.getPrintJobsPage(1, PRINTS_SHOWN, { needs_verdict: true }),
             ]);
             // Each printer is asked what's loaded; one that's off can't report problems
             const filament = await Promise.all(printers.map(async printer => {
@@ -130,6 +132,7 @@ const Widget: React.FC = () => {
                 needingSpool: needing.results,
                 needingSpoolCount: needing.count,
                 lastPrint: latest.results[0] ?? null,
+                needingVerdict: verdicts.results,
             };
             setData(loaded);
             setError('');
@@ -241,6 +244,7 @@ const Widget: React.FC = () => {
                                     needingSpoolCount={data.needingSpoolCount}
                                     spools={data.spools}
                                     filament={data.filament}
+                                    needingVerdict={data.needingVerdict}
                                     onChanged={load}
                                 />
                             </Section>

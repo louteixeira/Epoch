@@ -7,6 +7,7 @@ import { appLink, NEEDS_SPOOL_VIEW } from '@/lib/links';
 import { openInApp } from '@/lib/shell';
 import { isRunningLow, slotMismatch, spoolLabel } from '@/lib/spools';
 import { cn, filamentName, UNKNOWN_COLOR } from '@/lib/utils';
+import VerdictRow from './VerdictRow';
 
 export interface PrinterFilament {
     printerId: number;
@@ -20,6 +21,8 @@ interface Props {
     needingSpoolCount: number;
     spools: Spool[];
     filament: PrinterFilament[];
+    // Recent prints the printer called done that the user hasn't judged
+    needingVerdict: PrintJob[];
     // After a fix: reload what the widget shows
     onChanged: () => void;
 }
@@ -46,7 +49,7 @@ const Row: React.FC<{ children: React.ReactNode }> = ({ children }) => <div clas
 // What in Epoch is waiting on you: prints whose filament has no spool, spools running out,
 // and filament slots whose link doesn't match what's loaded. Each can be fixed from here
 // in one click where Epoch knows the answer.
-const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, filament, onChanged }) => {
+const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, filament, needingVerdict, onChanged }) => {
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState('');
     const spool = (id: number | null) => spools.find(s => s.id === id);
@@ -87,7 +90,7 @@ const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, f
     const showPrinterName = filament.length > 1;
     const more = needingSpoolCount - needingSpool.length;
 
-    if (!needingSpoolCount && !lowSpools.length && !slotIssues.length) {
+    if (!needingVerdict.length && !needingSpoolCount && !lowSpools.length && !slotIssues.length) {
         return (
             <div className="flex items-center gap-2.5 px-3 py-3 bg-card rounded-xl shadow-card text-sm text-muted-foreground">
                 <CheckCircle2 size={18} className="text-success shrink-0" />
@@ -99,6 +102,7 @@ const Attention: React.FC<Props> = ({ needingSpool, needingSpoolCount, spools, f
     return (
         <div className="space-y-1.5">
             <div className="bg-card rounded-xl shadow-card divide-y divide-border">
+                {needingVerdict.map(job => <VerdictRow key={`verdict-${job.id}`} job={job} onChanged={onChanged} />)}
                 {needingSpool.map(job => (
                     <Row key={job.id}>
                         <button
