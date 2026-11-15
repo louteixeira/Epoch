@@ -18,7 +18,7 @@ def load_linked_spools(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('portfolio', '0026_printer_camera_url'),
+        ('portfolio', '0027_printjob_verdict'),
     ]
 
     operations = [

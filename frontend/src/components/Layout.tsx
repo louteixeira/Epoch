@@ -13,7 +13,7 @@ interface LayoutProps {
 }
 
 const navItems = [
-    { id: 'portfolio', label: 'Portfolio', icon: LayoutDashboard },
+    { id: 'portfolio', label: 'Overview', icon: LayoutDashboard },
     { id: 'creations', label: 'Creations', icon: Box },
     { id: 'to-print', label: 'To Print', icon: ListTodo },
     { id: 'inventory', label: 'Inventory', icon: Disc },

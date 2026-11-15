@@ -100,6 +100,8 @@ export interface PrintJob {
     status: 'success' | 'failed' | 'cancelled' | 'printing';
     duration_seconds: number | null;
     material_used_g: number | null;
+    rating: number | null; // 1 (👎) to 5 (👍); null until the user says how it came out
+    notes: string | null;
     printer_name?: string;
     spool_name?: string;
     spool_material?: string;
@@ -146,6 +148,39 @@ export type GalleryCard = { type: 'print'; print: Print } | { type: 'job'; job: 
 export interface PrintJobFilters {
     outcome?: 'SUCCESS';
     needs_spool?: boolean;
+    needs_verdict?: boolean; // finished in the last days, not judged yet
+}
+
+// A rating that says how a print came out
+export const THUMBS_UP = 5;
+export const THUMBS_DOWN = 1;
+
+// Jobs, failures and what they lost, over some span
+export interface FailureCounts {
+    jobs: number;
+    failed: number;
+    lost_cost: number;
+    lost_g: number;
+}
+
+// What failed prints cost, from /api/print-jobs/failures/. A failure is a print the
+// printer stopped, or one it called done that the user gave a 👎
+export interface FailureStats {
+    totals: FailureCounts & { print_time_seconds: number; material_used_g: number }; // all time
+    months: (FailureCounts & { month: string })[]; // the last 12, '2025-12', oldest first
+    by_material: { name: string; jobs: number; failed: number }[]; // busiest first
+    by_printer: { id: number; name: string; jobs: number; failed: number }[];
+    recent_failures: {
+        id: number;
+        title: string;
+        started_at: string;
+        outcome: 'SUCCESS' | 'FAILURE' | 'ABORTED';
+        rating: number | null;
+        notes: string | null;
+        printer_name: string | null;
+        lost_cost: number;
+        lost_g: number;
+    }[];
 }
 
 // Totals over every print, and the successful ones in order for the usage chart
@@ -311,12 +346,20 @@ export const api = {
     // One page of prints, newest first. A page past the end comes back as the last one
     getPrintJobsPage: async (page: number, pageSize: number, filters: PrintJobFilters = {}) => {
         const response = await client.get<PrintJobPage>('/print-jobs/', {
-            params: { page, page_size: pageSize, outcome: filters.outcome, needs_spool: filters.needs_spool ? 1 : undefined },
+            params: {
+                page, page_size: pageSize, outcome: filters.outcome,
+                needs_spool: filters.needs_spool ? 1 : undefined,
+                needs_verdict: filters.needs_verdict ? 1 : undefined,
+            },
         });
         return response.data;
     },
     getPrintJobSummary: async () => {
         const response = await client.get<PrintJobSummary>('/print-jobs/summary/');
+        return response.data;
+    },
+    getFailureStats: async () => {
+        const response = await client.get<FailureStats>('/print-jobs/failures/');
         return response.data;
     },
     // One page of the Creations gallery, the most recently printed first;
