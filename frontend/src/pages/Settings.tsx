@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import ConfirmationModal, { SignOutConfirmation } from '../components/ConfirmationModal';
 import PrinterSlots from '../components/PrinterSlots';
+import CameraPreview from '../components/CameraPreview';
 import UserManagement from '../components/UserManagement';
 import PageHeader from '../components/PageHeader';
 import ThemeToggle from '../components/ThemeToggle';
@@ -596,7 +597,8 @@ const SettingsPage: React.FC = () => {
                                             placeholder="Found automatically"
                                             className="w-full field font-mono bg-card"
                                         />
-                                        <p className="mt-1 text-[11px] text-subtle">Only if Epoch can't find it: an MJPEG stream address, e.g. http://192.168.1.100:8080/?action=stream</p>
+                                        <p className="mt-1 mb-2 text-[11px] text-subtle">Only if Epoch can't find it: an MJPEG stream address, e.g. http://192.168.1.100:8080/?action=stream. Save to try a new one.</p>
+                                        <CameraPreview printerId={printer.id} savedUrl={printer.camera_url} />
                                     </div>
 
                                     <div className="grid grid-cols-2 gap-3">
