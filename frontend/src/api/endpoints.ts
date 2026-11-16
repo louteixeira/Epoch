@@ -50,6 +50,8 @@ export interface PrinterLive {
 export interface PrinterCamera {
     kind: 'mjpeg' | 'creality' | null;
     url: string | null;
+    // How it was found: typed in Settings, listed by Moonraker, or probed on the printer
+    source?: 'typed' | 'moonraker' | 'found' | null;
 }
 
 // A filament slot of a printer: what the printer reports is loaded, and the spool it's linked to
