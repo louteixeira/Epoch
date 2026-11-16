@@ -26,13 +26,16 @@ const CrealityVideo: React.FC<{ printerId: number; url: string; onFail: () => vo
     const video = useRef<HTMLVideoElement>(null);
 
     useEffect(() => {
+        const element = video.current!;
         const peer = new RTCPeerConnection();
         let closed = false;
+        // Only a first frame counts: the track arrives with the answer, before any video does
         const timer = window.setTimeout(onFail, START_TIMEOUT_MS);
+        const started = () => window.clearTimeout(timer);
+        element.addEventListener('loadeddata', started);
         peer.addTransceiver('video', { direction: 'recvonly' });
         peer.ontrack = event => {
-            window.clearTimeout(timer);
-            if (video.current) video.current.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+            element.srcObject = event.streams[0] ?? new MediaStream([event.track]);
         };
         peer.onconnectionstatechange = () => {
             if (!closed && peer.connectionState === 'failed') onFail();
@@ -49,6 +52,7 @@ const CrealityVideo: React.FC<{ printerId: number; url: string; onFail: () => vo
         return () => {
             closed = true;
             window.clearTimeout(timer);
+            element.removeEventListener('loadeddata', started);
             peer.close();
         };
     }, [printerId, url, onFail]);

@@ -9,6 +9,7 @@ Cameras come in two kinds Epoch can play:
 """
 import base64
 import json
+import re
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -106,9 +107,23 @@ def find_camera(moonraker_url, override=""):
     return _camera(None, None)
 
 
+# A candidate's address: the fifth field of "a=candidate:<foundation> <component> <transport>
+# <priority> <address> <port> typ ..."
+MDNS_CANDIDATE = re.compile(r"^(a=candidate:\S+ \S+ \S+ \S+ )\S+\.local ", re.MULTILINE)
+
+
+def without_mdns(offer):
+    """Browsers hide the page's own address behind a random <uuid>.local name, which
+    Creality's camera can't resolve: it then connects but never finishes the encrypted
+    handshake, so no video comes. With 0.0.0.0 in its place the camera answers the
+    browser's connectivity checks instead, and learns its real address from them."""
+    return MDNS_CANDIDATE.sub(r"\g<1>0.0.0.0 ", offer)
+
+
 def creality_answer(signal_url, offer):
     """Sends the browser's SDP offer to the printer and returns its SDP answer. The printer
     sends no CORS headers, so the page can't ask it directly."""
+    offer = without_mdns(offer)
     body = base64.b64encode(json.dumps({"type": "offer", "sdp": offer}).encode()).decode()
     response = requests.post(signal_url, data=body, headers={"Content-Type": "plain/text"}, timeout=10)
     response.raise_for_status()
