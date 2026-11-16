@@ -24,6 +24,7 @@ const gathered = (peer: RTCPeerConnection) => new Promise<void>(resolve => {
 // offer to the printer (it sends no CORS headers), and the video comes straight from it
 const CrealityVideo: React.FC<{ printerId: number; url: string; onFail: () => void }> = ({ printerId, url, onFail }) => {
     const video = useRef<HTMLVideoElement>(null);
+    const [playing, setPlaying] = useState(false);
 
     useEffect(() => {
         const element = video.current!;
@@ -31,7 +32,10 @@ const CrealityVideo: React.FC<{ printerId: number; url: string; onFail: () => vo
         let closed = false;
         // Only a first frame counts: the track arrives with the answer, before any video does
         const timer = window.setTimeout(onFail, START_TIMEOUT_MS);
-        const started = () => window.clearTimeout(timer);
+        const started = () => {
+            window.clearTimeout(timer);
+            setPlaying(true);
+        };
         element.addEventListener('loadeddata', started);
         peer.addTransceiver('video', { direction: 'recvonly' });
         peer.ontrack = event => {
@@ -57,7 +61,16 @@ const CrealityVideo: React.FC<{ printerId: number; url: string; onFail: () => vo
         };
     }, [printerId, url, onFail]);
 
-    return <video ref={video} autoPlay muted playsInline className="w-full h-full object-contain" />;
+    return (
+        <>
+            <video ref={video} autoPlay muted playsInline className="w-full h-full object-contain" />
+            {!playing && (
+                <div className="absolute inset-0 flex items-center justify-center text-white/60 text-xs">
+                    Connecting to the camera…
+                </div>
+            )}
+        </>
+    );
 };
 
 // An MJPEG stream never finishes loading, and a removed <img> keeps it open until it's
