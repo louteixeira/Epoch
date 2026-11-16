@@ -8,14 +8,14 @@ import { jobName } from '@/lib/live';
 import { openInApp } from '@/lib/shell';
 
 // One printer's print under way: its camera, and how far along it is. Clicking opens
-// the large view in Epoch's main window.
+// its camera large on the Overview in Epoch's main window.
 const NowPrinting: React.FC<{ printer: Printer; live: PrinterLive; showPrinterName: boolean }> = ({ printer, live, showPrinterName }) => (
     <div className="bg-card rounded-xl shadow-card overflow-hidden">
         <div
             role="button"
             tabIndex={0}
-            onClick={() => openInApp(appLink('live', printer.id))}
-            onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openInApp(appLink('live', printer.id))}
+            onClick={() => openInApp(appLink('portfolio', printer.id))}
+            onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && openInApp(appLink('portfolio', printer.id))}
             className="group relative block w-full cursor-pointer"
             aria-label={`Watch ${printer.name} in Epoch`}
         >

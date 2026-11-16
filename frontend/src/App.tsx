@@ -8,7 +8,6 @@ import Creations from './pages/Creations';
 import Portfolio from './pages/Portfolio';
 import SettingsPage from './pages/Settings';
 import ToPrint from './pages/ToPrint';
-import LivePrinter from './pages/LivePrinter';
 import { Loader2 } from 'lucide-react';
 import { NEEDS_SPOOL_VIEW, readLink } from './lib/links';
 
@@ -49,11 +48,10 @@ function App() {
 
   const renderContent = () => {
     switch (activeTab) {
-      case 'portfolio': return <Portfolio />;
+      case 'portfolio': return <Portfolio key={linked.n} watchId={Number(linked.arg) || null} />;
       case 'creations': return <Creations key={linked.n} needsSpoolOnly={linked.arg === NEEDS_SPOOL_VIEW} />;
       case 'to-print': return <ToPrint key={linked.n} openId={Number(linked.arg) || null} />;
       case 'inventory': return <Inventory />;
-      case 'live': return <LivePrinter key={linked.n} printerId={Number(linked.arg) || null} />;
       case 'settings': return <SettingsPage />;
       default: return <Portfolio />;
     }
