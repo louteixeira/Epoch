@@ -62,8 +62,10 @@ def _answers(url, expect=None):
     return response.ok and (expect is None or expect in response.headers.get("Content-Type", ""))
 
 
-def _camera(kind, url):
-    return {"kind": kind, "url": url}
+# source says how the camera was found, for Settings: "typed" in Settings, "moonraker"
+# (listed by it), "found" (probed on the printer), or None when there's none
+def _camera(kind, url, source=None):
+    return {"kind": kind, "url": url, "source": source}
 
 
 def kind_of(url):
@@ -84,7 +86,7 @@ def find_camera(moonraker_url, override=""):
     service. mjpg-streamer is checked first because its answer (a JPEG) is specific,
     while anything on port 8000 is taken for Creality's."""
     if override.strip():
-        return _camera(kind_of(override.strip()), override.strip())
+        return _camera(kind_of(override.strip()), override.strip(), "typed")
 
     host = urlsplit(moonraker_url).hostname
     try:
@@ -98,12 +100,12 @@ def find_camera(moonraker_url, override=""):
         if cam.get("service", "mjpegstreamer") not in ("mjpegstreamer", "mjpegstreamer-adaptive"):
             continue  # WebRTC services other than Creality's speak other protocols
         # Relative URLs are served by the web interface on port 80, not Moonraker
-        return _camera("mjpeg", urljoin(f"http://{host}/", cam["stream_url"]))
+        return _camera("mjpeg", urljoin(f"http://{host}/", cam["stream_url"]), "moonraker")
 
     if _answers(f"http://{host}:{MJPEG_PORT}/?action=snapshot", "image/"):
-        return _camera("mjpeg", f"http://{host}:{MJPEG_PORT}/?action=stream")
+        return _camera("mjpeg", f"http://{host}:{MJPEG_PORT}/?action=stream", "found")
     if _answers(f"http://{host}:{CREALITY_PORT}/"):
-        return _camera("creality", creality_signal_url(moonraker_url))
+        return _camera("creality", creality_signal_url(moonraker_url), "found")
     return _camera(None, None)
 
 

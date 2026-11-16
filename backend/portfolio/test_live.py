@@ -50,28 +50,28 @@ class ParseLiveTests(SimpleTestCase):
 
 class FindCameraTests(SimpleTestCase):
     def test_typed_address_wins(self):
-        self.assertEqual(find_camera(MOONRAKER, " http://cam.local/stream "), {"kind": "mjpeg", "url": "http://cam.local/stream"})
+        self.assertEqual(find_camera(MOONRAKER, " http://cam.local/stream "), {"kind": "mjpeg", "url": "http://cam.local/stream", "source": "typed"})
         self.assertEqual(find_camera(MOONRAKER, CREALITY)["kind"], "creality")
 
     def test_moonraker_listed_mjpeg_camera_resolved_against_the_web_interface(self):
         webcams = {"result": {"webcams": [{"enabled": True, "service": "mjpegstreamer", "stream_url": "/webcam/?action=stream"}]}}
         with patch("portfolio.printer_live.requests.get", side_effect=printer_answering({"webcams/list": reply(webcams)})):
-            self.assertEqual(find_camera(MOONRAKER), {"kind": "mjpeg", "url": "http://10.0.0.3/webcam/?action=stream"})
+            self.assertEqual(find_camera(MOONRAKER), {"kind": "mjpeg", "url": "http://10.0.0.3/webcam/?action=stream", "source": "moonraker"})
 
     def test_creality_webrtc_when_moonraker_lists_none(self):
         # What a Creality Hi answered: no webcams, 8080 closed, 8000 open
         routes = {"webcams/list": reply({"result": {"webcams": []}}), ":8000/": reply()}
         with patch("portfolio.printer_live.requests.get", side_effect=printer_answering(routes)):
-            self.assertEqual(find_camera(MOONRAKER), {"kind": "creality", "url": CREALITY})
+            self.assertEqual(find_camera(MOONRAKER), {"kind": "creality", "url": CREALITY, "source": "found"})
 
     def test_mjpg_streamer_default_port(self):
         routes = {"webcams/list": reply({"result": {"webcams": []}}), ":8080/": reply(content_type="image/jpeg")}
         with patch("portfolio.printer_live.requests.get", side_effect=printer_answering(routes)):
-            self.assertEqual(find_camera(MOONRAKER), {"kind": "mjpeg", "url": "http://10.0.0.3:8080/?action=stream"})
+            self.assertEqual(find_camera(MOONRAKER), {"kind": "mjpeg", "url": "http://10.0.0.3:8080/?action=stream", "source": "found"})
 
     def test_none_found(self):
         with patch("portfolio.printer_live.requests.get", side_effect=printer_answering({})):
-            self.assertEqual(find_camera(MOONRAKER), {"kind": None, "url": None})
+            self.assertEqual(find_camera(MOONRAKER), {"kind": None, "url": None, "source": None})
 
 
 class LiveApiTests(APITestCase):

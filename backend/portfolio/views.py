@@ -254,7 +254,7 @@ class PrinterViewSet(viewsets.ModelViewSet):
         """Where and how to watch the printer's camera; kind is null when it has none."""
         printer = self.get_object()
         if not printer.moonraker_host and not printer.camera_url:
-            return Response({"kind": None, "url": None})
+            return Response({"kind": None, "url": None, "source": None})
         return Response(find_camera(printer.moonraker_url, printer.camera_url))
 
     @action(detail=True, methods=["post"], url_path="camera/offer")
