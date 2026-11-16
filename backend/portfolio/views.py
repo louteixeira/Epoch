@@ -414,12 +414,26 @@ class PrinterViewSet(viewsets.ModelViewSet):
 
             imported_count = 0
             updated_count = 0
-            
+            unfinished = [job for job in jobs if job.get("status") == "in_progress"]
+            current = read_live(printer.moonraker_url) if unfinished else None
+            printing = current["filename"] if current and current["state"] in ("printing", "paused") else None
+
             for job in jobs:
                 job_id = job.get("job_id")
                 if not job_id:
                     continue
-                    
+
+                # A job still marked in progress is either printing now (the sync after it ends
+                # records how it went) or was cut off by a power-off Moonraker never recorded.
+                # Cut off before any filament was measured, it cost nothing and isn't a failure:
+                # one an earlier sync imported as a failure is taken back.
+                if job.get("status") == "in_progress":
+                    if job.get("filename") == printing:
+                        continue
+                    if not job.get("filament_used"):
+                        PrintJob.objects.filter(printer=printer, moonraker_job_id=job_id).delete()
+                        continue
+
                 filename = job.get("filename", "unknown.gcode")
                 title = title_from_filename(filename)
                 
@@ -457,6 +471,8 @@ class PrinterViewSet(viewsets.ModelViewSet):
                 elif status_str == "cancelled":
                     outcome = "ABORTED"
                 else:
+                    # error, klippy_shutdown, klippy_disconnect, interrupted, server_exit, or an
+                    # in_progress one cut off after using filament: the print stopped unfinished
                     outcome = "FAILURE"
 
                 # Prevent duplicates, but correct dates/details if they differ (self-correction)

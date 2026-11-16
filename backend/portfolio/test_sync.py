@@ -140,3 +140,57 @@ class MultiPrinterSyncTests(APITestCase):
             self.client.post(f"/api/printers/{self.voron.id}/sync_history/")
         self.voron.refresh_from_db()
         self.assertIsNone(self.voron.last_synced_at)
+
+
+class UnfinishedJobSyncTests(APITestCase):
+    """Moonraker leaves a job "in_progress" while it prints, and for good when the printer
+    loses power mid-print."""
+
+    def setUp(self):
+        self.client.force_authenticate(User.objects.create_user("owner"))
+        self.printer = Printer.objects.create(name="K1", brand="Creality", model="K1", moonraker_host="10.0.0.1")
+        self.state = "standby"
+        self.history = [
+            dict(job("shelf.gcode", 1_700_000_000, 0, status="in_progress"), job_id="000058", end_time=None),
+            dict(job("benchy.gcode", 1_700_100_000, 3600), job_id="000059"),
+        ]
+
+    def get(self, url, **kwargs):
+        response = MagicMock(status_code=200, text="")
+        if "/server/history/list" in url:
+            response.json.return_value = {"result": {"jobs": self.history}}
+        else:
+            response.json.return_value = {"result": {"status": {"print_stats": {"state": self.state, "filename": "shelf.gcode"}}}}
+        return response
+
+    def sync(self):
+        with patch("portfolio.views.requests.get", side_effect=self.get):
+            response = self.client.post(f"/api/printers/{self.printer.id}/sync_history/")
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data
+
+    def outcomes(self):
+        return dict(PrintJob.objects.values_list("moonraker_job_id", "outcome"))
+
+    def test_a_job_cut_off_before_using_filament_is_not_a_failure(self):
+        # An earlier sync imported it as a failure
+        PrintJob.objects.create(title="Shelf", filename="shelf.gcode", printer=self.printer,
+                                moonraker_job_id="000058", outcome="FAILURE")
+        self.sync()
+        self.assertEqual(self.outcomes(), {"000059": "SUCCESS"})
+
+    def test_a_job_cut_off_after_using_filament_failed(self):
+        self.history[0]["filament_used"] = 1200
+        self.sync()
+        self.assertEqual(self.outcomes(), {"000058": "FAILURE", "000059": "SUCCESS"})
+
+    def test_the_print_under_way_is_imported_once_it_ends(self):
+        self.state = "printing"
+        self.history[0]["filament_used"] = 1200
+        self.sync()
+        self.assertEqual(self.outcomes(), {"000059": "SUCCESS"})
+
+        self.state = "complete"
+        self.history[0].update(status="completed", end_time=1_700_003_600)
+        self.sync()
+        self.assertEqual(self.outcomes(), {"000058": "SUCCESS", "000059": "SUCCESS"})
