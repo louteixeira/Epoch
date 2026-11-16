@@ -5,6 +5,7 @@ import { api } from '../api/endpoints';
 import type { FailureCounts, FailureStats, PrintJob } from '../api/endpoints';
 import PageHeader from '../components/PageHeader';
 import CreationDetailsModal from '../components/CreationDetailsModal';
+import LivePrints from '../components/LivePrints';
 import { JOB_STATUS } from '@/lib/jobStatus';
 import { cn, formatEuros, timeAgo } from '@/lib/utils';
 
@@ -143,8 +144,9 @@ const RecentFailure: React.FC<{ failure: FailureStats['recent_failures'][number]
     );
 };
 
-// The home page, Overview: what failed prints cost, and which material or printer they come from
-const Portfolio: React.FC = () => {
+// The home page, Overview: prints under way, what failed prints cost, and which material
+// or printer they come from. watchId opens that printer's camera large (the tray links here).
+const Portfolio: React.FC<{ watchId?: number | null }> = ({ watchId = null }) => {
     const [stats, setStats] = useState<FailureStats | null>(null);
     const [error, setError] = useState('');
     const [job, setJob] = useState<PrintJob | null>(null);
@@ -159,7 +161,12 @@ const Portfolio: React.FC = () => {
 
     const openJob = (id: number) => api.getPrintJob(id).then(setJob).catch(console.error);
 
-    const header = <PageHeader title="Overview" subtitle="How your prints are going, and what the ones that went wrong cost you." />;
+    const header = (
+        <>
+            <PageHeader title="Overview" subtitle="How your prints are going, and what the ones that went wrong cost you." />
+            <LivePrints expandId={watchId} />
+        </>
+    );
 
     if (!stats) {
         return (
