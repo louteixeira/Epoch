@@ -7,7 +7,7 @@ from django.test import SimpleTestCase
 from rest_framework.test import APITestCase
 
 from .models import Printer
-from .printer_live import find_camera, parse_live
+from .printer_live import find_camera, parse_live, without_mdns
 
 MOONRAKER = "http://10.0.0.3:7125"
 CREALITY = "http://10.0.0.3:8000/call/webrtc_local"
@@ -93,6 +93,14 @@ class LiveApiTests(APITestCase):
         self.assertEqual(response.json(), {"sdp": "v=0 answer"})
         sent = json.loads(base64.b64decode(post.call_args.kwargs["data"]))
         self.assertEqual(sent, {"type": "offer", "sdp": "v=0 offer"})
+
+    def test_offer_gives_the_camera_no_mdns_names(self):
+        # Creality's camera never finished the handshake with a browser's .local candidate
+        offer = ("v=0\r\na=candidate:1 1 udp 2113937151 a498fa18-970e-40f8-b8d5-b2e5439d5e47.local 34913 typ host\r\n"
+                 "a=candidate:2 1 udp 1677729535 203.0.113.4 34913 typ srflx raddr 0.0.0.0 rport 0\r\n")
+        self.assertEqual(without_mdns(offer),
+                         "v=0\r\na=candidate:1 1 udp 2113937151 0.0.0.0 34913 typ host\r\n"
+                         "a=candidate:2 1 udp 1677729535 203.0.113.4 34913 typ srflx raddr 0.0.0.0 rport 0\r\n")
 
     def test_offer_refuses_other_addresses(self):
         routes = {"webcams/list": reply({"result": {"webcams": []}}), ":8000/": reply()}
