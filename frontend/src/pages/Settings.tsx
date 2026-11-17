@@ -503,21 +503,21 @@ const SettingsPage: React.FC = () => {
 
                         return (
                             <div key={printer.id} className="bg-card rounded-2xl p-6 shadow-card flex flex-col xl:flex-row gap-6 relative group">
-                                {/* Delete button */}
-                                <button
-                                    onClick={() => handleDeleteClick(printer.id)}
-                                    className="absolute top-4 right-4 p-2 rounded-full text-subtle hover:text-destructive hover:bg-destructive/10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                                    title="Delete Printer"
-                                    aria-label="Delete Printer"
-                                >
-                                    <Trash2 size={16} />
-                                </button>
-
                                 {/* Left: Info and Status */}
                                 <div className="flex-1 space-y-4">
-                                    <div>
-                                        <h3 className="text-xl font-semibold text-foreground">{printer.name}</h3>
-                                        <p className="text-sm text-muted-foreground mt-0.5">{printer.brand} · {printer.model}</p>
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div>
+                                            <h3 className="text-xl font-semibold text-foreground">{printer.name}</h3>
+                                            <p className="text-sm text-muted-foreground mt-0.5">{printer.brand} · {printer.model}</p>
+                                        </div>
+                                        <button
+                                            onClick={() => handleDeleteClick(printer.id)}
+                                            className="-mr-2 p-2 rounded-full text-subtle hover:text-destructive hover:bg-destructive/10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                                            title="Delete Printer"
+                                            aria-label="Delete Printer"
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
                                     </div>
 
                                     {/* Mounted Spool Display */}
