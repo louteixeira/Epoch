@@ -293,10 +293,11 @@ def _read_model_settings(archive):
         return dict(re.findall(r'<metadata key="([^"]+)" value="([^"]*)"', block))
 
     objects = {}
-    for match in re.finditer(r'<object id="(\d+)">(.*?)</object>', text, re.S):
+    # OrcaSlicer 2.5 adds attributes after the id (auto_drop="1")
+    for match in re.finditer(r'<object id="(\d+)"[^>]*>(.*?)</object>', text, re.S):
         object_id, body = match.groups()
         parts = {}
-        for part in re.finditer(r'<part id="(\d+)" subtype="([^"]+)">(.*?)</part>', body, re.S):
+        for part in re.finditer(r'<part id="(\d+)" subtype="([^"]+)"[^>]*>(.*?)</part>', body, re.S):
             parts[part.group(1)] = {"subtype": part.group(2), "settings": metadata(part.group(3))}
         object_body = re.sub(r"<part .*?</part>", "", body, flags=re.S)
         objects[object_id] = {"settings": metadata(object_body), "parts": parts}

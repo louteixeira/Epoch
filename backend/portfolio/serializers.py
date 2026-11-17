@@ -306,8 +306,14 @@ class EstimateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Estimate
-        fields = ["id", "original_name", "printer", "printer_name", "source", "notes", "assignments", "created_at"]
+        fields = ["id", "original_name", "printer", "printer_name", "source", "notes", "assignments", "created_at", "has_model"]
         read_only_fields = ["original_name", "source", "notes", "created_at"]
+
+    # Whether the model it was made from (STL or 3MF) is still kept, so it can be sliced
+    has_model = serializers.SerializerMethodField()
+
+    def get_has_model(self, obj):
+        return bool(obj.file) and obj.file.name.lower().endswith((".stl", ".3mf"))
 
     def validate_assignments(self, value):
         if not isinstance(value, dict):

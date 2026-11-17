@@ -258,10 +258,12 @@ export interface Estimate {
     original_name: string;
     printer: number | null;
     printer_name?: string;
-    source: 'METADATA' | 'GEOMETRY' | 'MAKERWORLD';
+    source: 'METADATA' | 'GEOMETRY' | 'MAKERWORLD' | 'SLICED';
     notes: EstimateNote[];
     assignments: Record<string, number>;
     created_at: string;
+    // The model it was made from is still kept, so the Slicing module can slice it
+    has_model: boolean;
     slots: EstimateSlot[];
     plates: EstimatePlate[];
     total: EstimateUsage;
@@ -282,6 +284,23 @@ export interface PlannedPrint {
     printed_suggestion: { job: number; name: string; started_at: string } | null;
     // Only when just added: why its details couldn't be read
     warning?: string | null;
+}
+
+// How a printer slices, read from one of its prints (Slicing module)
+export interface SlicingProfile {
+    printer: number;
+    source_filename: string;
+    updated_at: string;
+    printer_profile: string | null;
+    process: string | null;
+    filament: string | null;
+}
+
+export interface SlicingSetup {
+    orca_path: string;
+    orca_found: string | null;
+    orca_version: string | null;
+    profiles: SlicingProfile[];
 }
 
 export const api = {
@@ -509,6 +528,23 @@ export const api = {
     // Puts a file's estimate, checked first, on the list
     planEstimate: async (estimateId: number) => {
         const response = await client.post<PlannedPrint>('/planned-prints/', { estimate: estimateId });
+        return response.data;
+    },
+    getSlicingSetup: async () => {
+        const response = await client.get<SlicingSetup>('/slicing/');
+        return response.data;
+    },
+    setOrcaPath: async (orca_path: string) => {
+        const response = await client.patch<SlicingSetup>('/slicing/', { orca_path });
+        return response.data;
+    },
+    learnSlicingProfile: async (printerId: number) => {
+        const response = await client.post<SlicingProfile>(`/printers/${printerId}/slicing-profile/`);
+        return response.data;
+    },
+    // Replaces the estimate with one sliced by OrcaSlicer; a To Print card keeps its place
+    sliceEstimate: async (id: number) => {
+        const response = await client.post<Estimate>(`/estimates/${id}/slice/`, undefined, { timeout: 0 });
         return response.data;
     },
     getEstimate: async (id: number) => {

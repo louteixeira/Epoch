@@ -97,7 +97,7 @@ const EstimateDetails: React.FC<Props> = ({ estimate, printers, spools, onChange
     for (const p of plate ? [plate] : estimate.plates) {
         for (const f of p.filaments) gramsBySlot.set(f.slot, (gramsBySlot.get(f.slot) ?? 0) + f.grams);
     }
-    const approximate = estimate.source !== 'METADATA';
+    const approximate = !['METADATA', 'SLICED'].includes(estimate.source);
 
     return (
         <div className="space-y-6">
