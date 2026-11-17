@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Video } from 'lucide-react';
 import CameraView from './CameraView';
-import { api } from '../api/endpoints';
-import type { PrinterCamera } from '../api/endpoints';
+import { api } from '../../api/endpoints';
+import type { PrinterCamera } from '../../api/endpoints';
 import { cn } from '@/lib/utils';
 
 // Under the Camera field: which camera Epoch uses, so an empty field isn't a mystery.

@@ -23,6 +23,7 @@ datas = [
 hiddenimports = [
     *collect_submodules("epoch_project"),
     *collect_submodules("portfolio", filter=not_a_test),
+    *collect_submodules("modules", filter=not_a_test),
     *collect_submodules("rest_framework_simplejwt"),
     *collect_submodules("corsheaders"),
     *collect_submodules("whitenoise"),

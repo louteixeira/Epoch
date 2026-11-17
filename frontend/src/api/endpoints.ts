@@ -54,6 +54,14 @@ export interface PrinterCamera {
     source?: 'typed' | 'moonraker' | 'found' | null;
 }
 
+// An optional part of Epoch an admin can switch off in Settings (backend/modules)
+export interface Module {
+    id: string;
+    name: string;
+    description: string;
+    enabled: boolean;
+}
+
 // A filament slot of a printer: what the printer reports is loaded, and the spool it's linked to
 export interface PrinterSlot {
     code: string;
@@ -317,6 +325,14 @@ export const api = {
     },
     getPrinterLive: async (id: number) => {
         const response = await client.get<PrinterLive>(`/printers/${id}/live/`);
+        return response.data;
+    },
+    getModules: async () => {
+        const response = await client.get<Module[]>('/modules/');
+        return response.data;
+    },
+    setModule: async (id: string, enabled: boolean) => {
+        const response = await client.patch<Module[]>('/modules/', { id, enabled });
         return response.data;
     },
     getPrinterCamera: async (id: number) => {

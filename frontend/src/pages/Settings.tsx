@@ -7,14 +7,17 @@ import {
 } from 'lucide-react';
 import ConfirmationModal, { SignOutConfirmation } from '../components/ConfirmationModal';
 import PrinterSlots from '../components/PrinterSlots';
-import CameraPreview, { CameraFound } from '../components/CameraPreview';
+import CameraPreview, { CameraFound } from '../modules/camera/CameraPreview';
+import ModuleSettings from '../components/ModuleSettings';
 import UserManagement from '../components/UserManagement';
 import PageHeader from '../components/PageHeader';
 import ThemeToggle from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
+import { useModule } from '@/lib/modules';
 
 const SettingsPage: React.FC = () => {
     const { user, logout } = useAuth();
+    const camera = useModule('camera');
     const [isSignOutOpen, setIsSignOutOpen] = useState(false);
     const [printers, setPrinters] = useState<Printer[]>([]);
     const [spools, setSpools] = useState<Spool[]>([]);
@@ -588,7 +591,7 @@ const SettingsPage: React.FC = () => {
                                         </div>
                                     </div>
 
-                                    <div>
+                                    {camera && <div>
                                         <label className="block text-[11px] font-medium text-muted-foreground mb-1">Camera</label>
                                         <input
                                             type="text"
@@ -600,7 +603,7 @@ const SettingsPage: React.FC = () => {
                                         <CameraFound key={printer.camera_url} printerId={printer.id} typed={config.camera_url ?? ''} />
                                         <p className="mt-0.5 mb-2 text-[11px] text-subtle">Only if Epoch can't find it: an MJPEG stream address, e.g. http://192.168.1.100:8080/?action=stream. Save to try a new one.</p>
                                         <CameraPreview printerId={printer.id} savedUrl={printer.camera_url} />
-                                    </div>
+                                    </div>}
 
                                     <div className="grid grid-cols-2 gap-3">
                                         <div className="col-span-2">
@@ -704,7 +707,8 @@ const SettingsPage: React.FC = () => {
                 </div>
             </div>
 
-            {/* Users Section (admins only) */}
+            {/* Modules and Users Sections (admins only) */}
+            {user?.is_staff && <ModuleSettings />}
             {user?.is_staff && <UserManagement />}
 
             <ConfirmationModal

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { VideoOff } from 'lucide-react';
-import { api } from '../api/endpoints';
-import type { PrinterCamera } from '../api/endpoints';
+import { api } from '../../api/endpoints';
+import type { PrinterCamera } from '../../api/endpoints';
 import { usePageVisible } from '@/lib/live';
 import { cn } from '@/lib/utils';
 

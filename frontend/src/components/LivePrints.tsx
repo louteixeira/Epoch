@@ -2,27 +2,31 @@ import React, { useEffect, useState } from 'react';
 import { Maximize2 } from 'lucide-react';
 import { api } from '../api/endpoints';
 import type { Printer, PrinterLive } from '../api/endpoints';
-import CameraView from './CameraView';
+import CameraView from '../modules/camera/CameraView';
 import LiveProgress from './LiveProgress';
 import { CloseButton } from './SheetHeader';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ACTIVE_STATES, jobName, usePrintersLive } from '@/lib/live';
+import { useModule } from '@/lib/modules';
 import { cn } from '@/lib/utils';
 
 // A print under way: its camera, small, and how far along it is. Clicking the camera
 // enlarges it; the small one stops while the large one plays, so the printer sends one stream.
-const NowPrintingCard: React.FC<{ printer: Printer; live: PrinterLive; expanded: boolean; onExpand: () => void }> = ({ printer, live, expanded, onExpand }) => (
+// With the camera module off, only the progress.
+const NowPrintingCard: React.FC<{ printer: Printer; live: PrinterLive; camera: boolean; expanded: boolean; onExpand: () => void }> = ({ printer, live, camera, expanded, onExpand }) => (
     <section className="bg-card rounded-2xl shadow-card overflow-hidden flex flex-col sm:flex-row">
-        <button
-            onClick={onExpand}
-            className="group relative shrink-0 w-full sm:w-64 aspect-video bg-black"
-            aria-label={`Watch ${printer.name} full screen`}
-        >
-            {!expanded && <CameraView printerId={printer.id} className="absolute inset-0" />}
-            <span className="absolute top-2 right-2 p-1 rounded-md bg-black/40 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
-                <Maximize2 size={14} />
-            </span>
-        </button>
+        {camera && (
+            <button
+                onClick={onExpand}
+                className="group relative shrink-0 w-full sm:w-64 aspect-video bg-black"
+                aria-label={`Watch ${printer.name} full screen`}
+            >
+                {!expanded && <CameraView printerId={printer.id} className="absolute inset-0" />}
+                <span className="absolute top-2 right-2 p-1 rounded-md bg-black/40 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+                    <Maximize2 size={14} />
+                </span>
+            </button>
+        )}
         <div className="min-w-0 flex-1 p-5 flex flex-col justify-center gap-3">
             <div className="min-w-0">
                 <div className="text-[13px] font-medium text-muted-foreground truncate">Now printing on {printer.name}</div>
@@ -39,6 +43,7 @@ const NowPrintingCard: React.FC<{ printer: Printer; live: PrinterLive; expanded:
 const LivePrints: React.FC<{ expandId?: number | null }> = ({ expandId = null }) => {
     const [printers, setPrinters] = useState<Printer[]>([]);
     const [expanded, setExpanded] = useState<number | null>(expandId);
+    const camera = useModule('camera');
 
     useEffect(() => {
         api.getPrinters().then(setPrinters).catch(() => setPrinters([]));
@@ -46,7 +51,7 @@ const LivePrints: React.FC<{ expandId?: number | null }> = ({ expandId = null })
 
     const live = usePrintersLive(printers.filter(p => p.moonraker_host).map(p => p.id));
     const printing = printers.filter(p => ACTIVE_STATES.includes(live[p.id]?.state ?? ''));
-    const large = printing.find(p => p.id === expanded);
+    const large = camera ? printing.find(p => p.id === expanded) : undefined;
     if (!printing.length) return null;
 
     return (
@@ -56,6 +61,7 @@ const LivePrints: React.FC<{ expandId?: number | null }> = ({ expandId = null })
                     key={printer.id}
                     printer={printer}
                     live={live[printer.id]}
+                    camera={camera}
                     expanded={large?.id === printer.id}
                     onExpand={() => setExpanded(printer.id)}
                 />
