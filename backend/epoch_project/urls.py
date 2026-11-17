@@ -24,6 +24,7 @@ from portfolio.media import serve_media
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/", include("modules.urls")),
     path("api/", include("portfolio.urls")),
     # Served explicitly (not just under DEBUG): in Docker there's no other
     # web server in front of Django to hand these off to, so printer photos,
