@@ -21,7 +21,7 @@ const Switch: React.FC<{ on: boolean; label: string; disabled: boolean; onChange
 // Settings → Modules (admins only): the optional parts of Epoch, each switched on or off for
 // everyone. Switching one off hides it and keeps its data.
 const ModuleSettings: React.FC = () => {
-    const modules = useModules();
+    const { modules, failed } = useModules();
     const [saving, setSaving] = useState<string | null>(null);
     const [error, setError] = useState('');
 
@@ -37,7 +37,7 @@ const ModuleSettings: React.FC = () => {
         }
     };
 
-    if (!modules.length) return null;
+    if (!modules && !failed) return null;
 
     return (
         <div className="space-y-6">
@@ -45,7 +45,7 @@ const ModuleSettings: React.FC = () => {
                 <h2 className="text-xl font-semibold text-foreground">Modules</h2>
                 <p className="text-sm text-muted-foreground mt-0.5">Optional parts of Epoch. Switching one off hides it for everyone and keeps its data.</p>
             </div>
-            <div className="bg-card rounded-2xl shadow-card divide-y divide-border max-w-2xl">
+            {modules && <div className="bg-card rounded-2xl shadow-card divide-y divide-border max-w-2xl">
                 {modules.map(m => (
                     <div key={m.id} className="flex items-center justify-between gap-4 px-5 py-3">
                         <div className="min-w-0">
@@ -55,7 +55,8 @@ const ModuleSettings: React.FC = () => {
                         <Switch on={m.enabled} label={m.name} disabled={saving === m.id} onChange={on => toggle(m, on)} />
                     </div>
                 ))}
-            </div>
+            </div>}
+            {!modules && <p className="text-sm text-destructive">Couldn't load the modules. Try again in a moment.</p>}
             {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
     );
