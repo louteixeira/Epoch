@@ -30,3 +30,5 @@ class ModulesApiTests(APITestCase):
         self.client.force_authenticate(self.admin)
         response = self.client.patch("/api/modules/", {"id": "pricing", "enabled": True}, format="json")
         self.assertEqual(response.status_code, 400)
+        response = self.client.patch("/api/modules/", {"id": {}, "enabled": True}, format="json")
+        self.assertEqual(response.status_code, 400)
