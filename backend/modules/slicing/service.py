@@ -18,6 +18,8 @@ from .models import SlicingProfile, SlicingSetup
 # The end of a G-code holds the settings block; this much of it is read from the printer
 SETTINGS_TAIL_BYTES = 256 * 1024
 MODEL_SUFFIXES = (".stl", ".3mf")
+# More filament slots than any multi-material unit has (Creality CFS: 16, Bambu AMS: 16)
+MAX_SLOTS = 32
 
 
 def latest_print(printer):
@@ -83,6 +85,8 @@ def orca_filaments(estimate, settings):
     ids = [i for i in estimate.assignments.values() if i]
     spools = {s.id: s for s in Spool.objects.filter(id__in=ids)}
     used = {s["slot"]: s for s in estimate.slots}
+    if max(used, default=1) > MAX_SLOTS:
+        raise orca.SliceError(f"This model asks for filament {max(used)}; Epoch slices up to {MAX_SLOTS} filaments.")
     filaments = []
     for number in range(1, max(used, default=1) + 1):
         slot = used.get(number, {})
