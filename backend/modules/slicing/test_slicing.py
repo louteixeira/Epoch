@@ -28,6 +28,7 @@ SETTINGS = """; HEADER_BLOCK_START
 ; nozzle_diameter = 0.4
 ; layer_height = 0.2
 ; flush_volumes_matrix = 0,263,743,0
+; flush_volumes_vector = 140,140,150,150
 ; flush_multiplier = 1
 ; post_process = 
 ; CONFIG_BLOCK_END
@@ -71,10 +72,18 @@ class ProfileTests(SimpleTestCase):
         # ";" (nothing for either slot) became an empty value Orca aborts on
         self.assertNotIn("filament_notes", slot)
 
-    def test_purge_table_cut_to_the_slots_used(self):
+    def test_purge_table_rebuilt_for_the_slices_filaments(self):
         _, process, _ = profiles.split(self.settings)
         self.assertEqual(profiles.process_for(process, [1])["flush_volumes_matrix"], "0")
-        self.assertEqual(profiles.process_for(process, [1, 0])["flush_volumes_matrix"], "0,743,263,0")
+        reordered = profiles.process_for(process, [1, 0])
+        self.assertEqual(reordered["flush_volumes_matrix"], "0,743,263,0")
+        self.assertEqual(reordered["flush_volumes_vector"], "150,150,140,140")
+
+    def test_two_filaments_from_one_print_slot_still_purge(self):
+        # The newest print was one colour: both of the model's colours take its slot
+        _, process, _ = profiles.split(self.settings)
+        self.assertEqual(profiles.process_for(process, [0, 0])["flush_volumes_matrix"],
+                         f"0,{profiles.DEFAULT_FLUSH_MM3},{profiles.DEFAULT_FLUSH_MM3},0")
 
     def test_g_code_without_settings_refused(self):
         with self.assertRaises(profiles.ProfileError):
@@ -86,7 +95,7 @@ class PlateTests(SimpleTestCase):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "plate_1.gcode"
             path.write_text(SLICED_GCODE)
-            plate = orca._read_plate(path, {"flush_volumes_matrix": "0,263,743,0", "flush_multiplier": "1"}, 2)
+            plate = orca._read_plate(path, [[0, 263], [743, 0]])
         grams = {f["slot"]: f["grams"] for f in plate["filaments"]}
         density_white = 2.98 / orca._volume_cm3(1000)
         density_black = 1.49 / orca._volume_cm3(500)
@@ -97,11 +106,13 @@ class PlateTests(SimpleTestCase):
         self.assertEqual(plate["print_time_seconds"], 3600)
 
 
-def fake_orca(program, settings, model_path, slot_overrides):
-    """What slice_model returns for a one-colour model, and what it was asked."""
-    fake_orca.asked = (program, Path(model_path).suffix, slot_overrides)
-    return [{"index": 1, "print_time_seconds": 2845,
-             "filaments": [{"slot": 1, "type": "PLA", "color": slot_overrides[0][1].get("filament_colour"), "grams": 11.59}]}]
+def fake_orca(program, settings, model_path, filaments):
+    """What slice_model returns: 11.59 g on every filament given a colour, and what it was asked."""
+    fake_orca.asked = (program, Path(model_path).suffix, filaments)
+    return [{"index": 1, "print_time_seconds": 2845, "filaments": [
+        {"slot": n, "type": "PLA", "color": values["filament_colour"], "grams": 11.59}
+        for n, (_, values) in enumerate(filaments, start=1) if values.get("filament_colour")
+    ]}]
 
 
 class SliceApiTests(APITestCase):
@@ -144,6 +155,27 @@ class SliceApiTests(APITestCase):
         self.assertEqual((sliced.id, sliced.assignments), (body["id"], {"1": self.blue.id}))
         self.assertTrue(Path(sliced.file.path).is_file())
         self.assertFalse(Estimate.objects.filter(id=self.estimate.id).exists())
+
+    def test_model_slots_1_and_3_keep_their_numbers(self):
+        # A MakerWorld project with objects on extruders 1 and 3: Orca needs a filament 3
+        SlicingProfile.objects.create(printer=self.printer, settings=profiles.read_settings(SETTINGS), source_filename="x.gcode")
+        black = Spool.objects.create(material="PETG", color_hex="#000000", color_name="Black", initial_weight_grams=1000, price=20)
+        self.estimate.slots = [{"slot": 1, "type": "PLA", "color": "#FFFFFF"}, {"slot": 3, "type": "PETG", "color": "#000000"}]
+        self.estimate.assignments = {"1": self.blue.id, "3": black.id}
+        self.estimate.save()
+        body = self.slice().json()
+        asked = fake_orca.asked[2]
+        self.assertEqual(len(asked), 3)
+        # Slot 3's PETG spool takes the print's PETG slot; unused slot 2 gets no spool
+        self.assertEqual((asked[0][1]["filament_colour"], asked[2][0], asked[2][1]["filament_type"]), ("#1E90FF", 1, "PETG"))
+        self.assertEqual(asked[1][1], {})
+        self.assertEqual([s["slot"] for s in body["slots"]], [1, 3])
+        self.assertEqual(body["assignments"], {"1": self.blue.id, "3": black.id})
+
+    def test_asks_for_a_printer_first(self):
+        self.estimate.printer = None
+        self.estimate.save()
+        self.assertIn("Choose a printer", self.slice().json()["detail"])
 
     def test_asks_for_the_profile_first(self):
         response = self.slice()

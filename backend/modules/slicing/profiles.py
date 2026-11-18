@@ -20,6 +20,11 @@ DROPPED = {"post_process"}
 FLUSH_MATRIX = "flush_volumes_matrix"
 FLUSH_VECTOR = "flush_volumes_vector"
 
+# mm³ purged changing between two filaments the print doesn't give a volume for (both taken
+# from the same print slot, as when the printer's newest print was one colour): Creality
+# Print's usual volume between two different colours on the Hi
+DEFAULT_FLUSH_MM3 = 280
+
 
 class ProfileError(Exception):
     """The G-code has no settings to slice with; the message is shown to the user."""
@@ -91,21 +96,41 @@ def filament_for(filament, count, slot, overrides):
     return profile
 
 
+def flush_matrix(process, slots):
+    """The purge volumes between the slice's filaments, row = from, column = to, for these
+    0-based print slots in Orca's filament order. Two filaments taken from the same print slot
+    get DEFAULT_FLUSH_MM3 between them rather than 0. None when the print has no purge table."""
+    try:
+        values = [float(v) for v in process[FLUSH_MATRIX].split(",")]
+    except (KeyError, ValueError):
+        return None
+    size = round(len(values) ** 0.5)
+    if size * size != len(values) or any(s >= size for s in slots):
+        return None
+    return [
+        [0.0 if i == j else values[a * size + b] if a != b else float(DEFAULT_FLUSH_MM3)
+         for j, b in enumerate(slots)]
+        for i, a in enumerate(slots)
+    ]
+
+
 def process_for(process, slots):
-    """The process profile for a slice using these 0-based print slots, in that order: the
-    purge table cut down to them, since Orca refuses one sized for other filaments."""
+    """The process profile for a slice whose filaments come from these 0-based print slots, in
+    Orca's filament order: the purge table rebuilt for them, since Orca refuses one sized for
+    other filaments."""
     profile = dict(process)
-    if FLUSH_MATRIX in profile:
-        values = profile[FLUSH_MATRIX].split(",")
-        size = round(len(values) ** 0.5)
-        if size * size == len(values) and all(s < size for s in slots):
-            profile[FLUSH_MATRIX] = ",".join(values[a * size + b] for a in slots for b in slots)
-        else:
-            del profile[FLUSH_MATRIX]
+    matrix = flush_matrix(process, slots)
+    profile.pop(FLUSH_MATRIX, None)
+    if matrix:
+        profile[FLUSH_MATRIX] = ",".join(f"{v:g}" for row in matrix for v in row)
     if FLUSH_VECTOR in profile:
+        # Two values (unload, load) per filament, in the print's slot order
         values = profile[FLUSH_VECTOR].split(",")
-        # Two values per filament (unload, load)
-        profile[FLUSH_VECTOR] = ",".join(values[: 2 * len(slots)] or values)
+        pairs = [values[2 * s: 2 * s + 2] for s in slots]
+        if all(len(pair) == 2 for pair in pairs):
+            profile[FLUSH_VECTOR] = ",".join(v for pair in pairs for v in pair)
+        else:
+            del profile[FLUSH_VECTOR]
     return profile
 
 

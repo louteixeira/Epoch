@@ -75,21 +75,25 @@ def print_slot(spool, settings):
     return min(same_type, key=distance)
 
 
-def slot_overrides(estimate, settings):
-    """For each of the model's filaments, in order: the print slot to take settings from, and
-    the assigned spool's colour, type and density in place of the slicer's."""
+def orca_filaments(estimate, settings):
+    """Orca's filaments, one per model slot from 1 to the highest the model uses, so a model
+    whose objects ask for slots 1 and 3 gets filament 3 too: for each, the print slot to take
+    settings from and the assigned spool's colour, type and density in place of the slicer's.
+    A slot the model doesn't use takes the print's first filament."""
     ids = [i for i in estimate.assignments.values() if i]
     spools = {s.id: s for s in Spool.objects.filter(id__in=ids)}
-    overrides = []
-    for slot in estimate.slots:
-        spool = spools.get(estimate.assignments.get(str(slot["slot"])))
+    used = {s["slot"]: s for s in estimate.slots}
+    filaments = []
+    for number in range(1, max(used, default=1) + 1):
+        slot = used.get(number, {})
+        spool = spools.get(estimate.assignments.get(str(number)))
         if spool:
             values = {"filament_colour": spool.color_hex, "filament_type": spool.material,
                       "filament_density": str(density(spool.material))}
         else:
             values = {"filament_colour": slot["color"]} if slot.get("color") else {}
-        overrides.append((print_slot(spool, settings), values))
-    return overrides or [(0, {})]
+        filaments.append((print_slot(spool, settings), values))
+    return filaments
 
 
 def model_only(path, work):
@@ -109,26 +113,26 @@ def model_only(path, work):
 def slice_estimate(estimate, printer):
     """A new estimate for the same model, sliced by Orca with the printer's profile and the
     estimate's spools. Raises SliceError or ProfileError with a reason to show."""
+    if not printer:
+        raise profiles.ProfileError("Choose a printer first: Epoch slices with its settings.")
     program = orca.find_orca(SlicingSetup.get().orca_path)
     if not program:
         raise orca.SliceError("Epoch couldn't find OrcaSlicer. Install it, or set its path in Settings → Modules.")
-    profile = SlicingProfile.objects.filter(printer=printer).first() if printer else None
+    profile = SlicingProfile.objects.filter(printer=printer).first()
     if not profile:
         raise profiles.ProfileError("Epoch doesn't know how this printer slices yet. Read it in Settings → Modules.")
     path = model_path(estimate)
-    with tempfile.TemporaryDirectory(prefix="epoch-model-") as work:
+    with tempfile.TemporaryDirectory(prefix="epoch-model-", ignore_cleanup_errors=True) as work:
         plates = orca.slice_model(program, profile.settings, model_only(path, Path(work)),
-                                  slot_overrides(estimate, profile.settings))
+                                  orca_filaments(estimate, profile.settings))
 
-    # Orca numbers the filaments 1..n in the model's order; give back the model's own slot numbers
-    # so the chosen spools stay with their filaments
-    numbers = [s["slot"] for s in estimate.slots] or [1]
+    # Orca's filament n is the model's slot n, so the chosen spools stay with their filaments
     types = {s["slot"]: s.get("type") for s in estimate.slots}
     for plate in plates:
         for f in plate["filaments"]:
-            f["slot"] = numbers[min(f["slot"], len(numbers)) - 1]
             f["type"] = f.get("type") or types.get(f["slot"])
-    # Its own copy of the model, so it can be sliced again and either estimate deleted alone
+    # Its own copy of the model, so it can be sliced again and either estimate deleted alone.
+    # Being new, it's kept for another week from now.
     with open(path, "rb") as model:
         sliced = create_estimate(plates, estimate.original_name, printer, Estimate.Source.SLICED,
                                  file=File(model, name=Path(estimate.file.name).name))

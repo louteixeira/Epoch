@@ -31,7 +31,9 @@ Optional parts an admin switches on or off in **Settings → Modules**:
   Multi-colour prints include the filament purged at each colour change.
   Install OrcaSlicer 2.5 or later yourself; Epoch finds it in the usual place or
   takes its path in Settings. OrcaSlicer is AGPL-3.0 and is not bundled:
-  Epoch only runs it as a separate program, so Epoch stays MIT.
+  Epoch only runs it as a separate program, so Epoch stays MIT. The path is a
+  program Epoch's server runs, so only admins can set it. In Docker, Orca has
+  to be installed in the container.
 
 ## Supported printers
 

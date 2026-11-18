@@ -78,27 +78,35 @@ def _hidden_window():
     return {}
 
 
-def slice_model(program, settings, model_path, slot_overrides):
+def slice_model(program, settings, model_path, filaments):
     """Slices a model with the settings of a print the user made.
 
-    slot_overrides: for each filament the model uses (in order), the print's 0-based slot
-    and the spool values to put in it, [(slot, {"filament_colour": "#FFFFFF", ...})].
-    Returns plates in portfolio.gcode_meta's format, with the purge Orca leaves out added.
+    filaments: one per Orca filament, in order, so filament n is the model's slot n: the
+    print's 0-based slot to take settings from and the spool values to put in it,
+    [(slot, {"filament_colour": "#FFFFFF", ...})].
+    Returns plates in portfolio.gcode_meta's format (slot n = filament n), with the purge Orca
+    leaves out added.
     """
     machine, process, filament = profiles.split(settings)
     count = profiles.slot_count(settings)
-    slots = [slot for slot, _ in slot_overrides]
+    slots = [slot for slot, _ in filaments]
     if any(not 0 <= slot < count for slot in slots):
         raise SliceError("A filament slot isn't in the print Epoch slices like.")
     process = profiles.process_for(process, slots)
+    purge = profiles.flush_matrix(process, list(range(len(slots))))
+    try:
+        multiplier = float(process.get("flush_multiplier", "1").split(",")[0])
+    except ValueError:
+        multiplier = 1.0
 
-    with tempfile.TemporaryDirectory(prefix="epoch-slice-") as work:
+    # Antivirus or a killed Orca can keep files open on Windows; a leftover folder is harmless
+    with tempfile.TemporaryDirectory(prefix="epoch-slice-", ignore_cleanup_errors=True) as work:
         work = Path(work)
         files = {
             "machine.json": profiles.as_orca(machine, "machine", "Epoch printer"),
             "process.json": profiles.as_orca(process, "process", "Epoch process"),
         }
-        for n, (slot, overrides) in enumerate(slot_overrides, start=1):
+        for n, (slot, overrides) in enumerate(filaments, start=1):
             files[f"filament{n}.json"] = profiles.as_orca(
                 profiles.filament_for(filament, count, slot, overrides), "filament", f"Epoch filament {n}")
         for name, content in files.items():
@@ -106,7 +114,7 @@ def slice_model(program, settings, model_path, slot_overrides):
         (work / "data").mkdir()
         (work / "out").mkdir()
 
-        filament_files = ";".join(str(work / f"filament{n}.json") for n in range(1, len(slot_overrides) + 1))
+        filament_files = ";".join(str(work / f"filament{n}.json") for n in range(1, len(filaments) + 1))
         command = [
             program, "--datadir", str(work / "data"), "--slice", "0",
             "--load-settings", f"{work / 'machine.json'};{work / 'process.json'}",
@@ -122,12 +130,12 @@ def slice_model(program, settings, model_path, slot_overrides):
         except subprocess.TimeoutExpired:
             raise SliceError("Slicing took too long. Try a simpler model.")
         except OSError:
-            raise SliceError("OrcaSlicer couldn't be started. Check its path in Settings → Modules.")
+            raise SliceError("OrcaSlicer couldn't be started. Check its path in Settings \u2192 Modules.")
 
         gcodes = sorted(work.glob("out/plate_*.gcode"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
         if result.returncode != 0 or not gcodes:
             raise SliceError(_failure(work / "out" / "result.json", result))
-        return [_read_plate(path, process, len(slot_overrides)) for path in gcodes]
+        return [_read_plate(path, purge, multiplier) for path in gcodes]
 
 
 def _failure(result_file, result):
@@ -142,19 +150,18 @@ def _failure(result_file, result):
     return f"OrcaSlicer couldn't slice this: {reason.strip()}"
 
 
-def _read_plate(path, process, filaments):
+def _read_plate(path, purge, multiplier=1.0):
     """One plate's estimate from Orca's G-code, plus the filament a multi-colour print purges
     at each change, which Orca leaves out. Its time already counts each change: the printer's
-    machine_load_filament_time and the prime tower."""
+    machine_load_filament_time and the prime tower. purge: mm³ per change, row = from, scaled
+    by the print's flush multiplier."""
     with open(path, "rb") as stream:
         text = read_head_and_tail(stream)
     plate = {"index": int(re.sub(r"\D", "", path.stem) or 1), **parse_gcode_metadata(text)}
-    if filaments < 2:
-        return plate
-
-    purge = _purge_grams(_changes(path), process, plate["filaments"])
-    for f in plate["filaments"]:
-        f["grams"] = round(f["grams"] + purge.get(f["slot"], 0), 2)
+    if purge and len(purge) > 1:
+        purged = _purge_grams(_changes(path), purge, multiplier, plate["filaments"])
+        for f in plate["filaments"]:
+            f["grams"] = round(f["grams"] + purged.get(f["slot"], 0), 2)
     return plate
 
 
@@ -173,22 +180,14 @@ def _changes(path):
     return changes
 
 
-def _purge_grams(changes, process, plate_filaments):
-    """Grams purged into each filament as it's loaded: the purge table's volume for that change
-    times its multiplier, as Creality Print counts it."""
-    try:
-        matrix = [float(v) for v in process.get(profiles.FLUSH_MATRIX, "").split(",")]
-        multiplier = float(process.get("flush_multiplier", "1").split(",")[0])
-    except ValueError:
-        return {}
-    size = round(len(matrix) ** 0.5)
-    if size * size != len(matrix):
-        return {}
+def _purge_grams(changes, purge, multiplier, plate_filaments):
+    """Grams purged into each filament as it's loaded: the purge volume for that change times
+    the flush multiplier, as Creality Print counts it."""
     densities = {f["slot"]: f["grams"] / _volume_cm3(f["mm"]) for f in plate_filaments if f.get("mm")}
     purged = {}
     for (source, target), count in changes.items():
-        if source <= size and target <= size and target in densities:
-            mm3 = matrix[(source - 1) * size + (target - 1)] * multiplier * count
+        if source <= len(purge) and target <= len(purge) and target in densities:
+            mm3 = purge[source - 1][target - 1] * multiplier * count
             purged[target] = purged.get(target, 0) + mm3 / 1000 * densities[target]
     return purged
 
