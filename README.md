@@ -67,6 +67,8 @@ npm --prefix frontend run dev
 
 Tests: `uv --directory backend run pytest`.
 
+No printer at hand? `python3 scripts/fake_moonraker.py` runs a fake Moonraker on port 7125 with a short print history, previews and optionally a print under way and a CFS (`--help`). Add a printer with host `127.0.0.1` to sync against it.
+
 Without Docker, after building the frontend and running `collectstatic`:
 
 ```bash
