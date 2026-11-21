@@ -1,0 +1,5 @@
+{
+  "name": "Epoch PR activity",
+  "ask": "Every 2 minutes, run `gh pr list --repo louteixeira/Epoch --state all --limit 30 --json number,title,state,headRefName,comments,reviews`. Keep per-PR state (last state, comment count, review count) in AUTOMATION_STATE; the first check only records a baseline. Print one FIRE line per change: a new PR (OPENED), a state change (MERGED or CLOSED without merge), or a new review or comment (author and a short snippet). Skip a tick silently when gh fails. Never print DONE.",
+  "once": false
+}
