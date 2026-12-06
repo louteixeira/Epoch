@@ -9,6 +9,7 @@ import SegmentedControl from '../components/SegmentedControl';
 import AddTile from '../components/AddTile';
 import RemainingBar from '../components/RemainingBar';
 import SearchField from '../components/SearchField';
+import { useMoney } from '@/lib/currency';
 
 // Can't clash with a material code: those are all upper case
 const ARCHIVED_TAB = 'Archived';
@@ -18,6 +19,7 @@ const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id
     // Ensure we handle defaults safely
     const initial = spool.weight_initial_g || 1000;
     const remaining = spool.weight_remaining_g || 0;
+    const money = useMoney();
 
     return (
         <div className={`group bg-card rounded-2xl p-5 shadow-card hover:shadow-raised transition-shadow duration-200 relative ${spool.archived_at ? 'opacity-70 hover:opacity-100' : ''}`}>
@@ -57,7 +59,7 @@ const SpoolCard = ({ spool, onDelete, onRestore }: { spool: Spool, onDelete: (id
             <div className="flex justify-between items-baseline gap-2 mb-4">
                 <p className="text-[13px] text-muted-foreground truncate">{spool.brand}</p>
                 <span className="text-[13px] font-medium text-foreground tabular-nums">
-                    {spool.price ? `€${parseFloat(spool.price).toFixed(2)}` : '€--'}
+                    {spool.price ? money.format(parseFloat(spool.price)) : `${money.symbol}--`}
                 </span>
             </div>
 

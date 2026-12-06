@@ -9,15 +9,18 @@ import ConfirmationModal, { SignOutConfirmation } from '../components/Confirmati
 import PrinterSlots from '../components/PrinterSlots';
 import CameraPreview, { CameraFound } from '../modules/camera/CameraPreview';
 import ModuleSettings from '../components/ModuleSettings';
+import CurrencySettings from '../components/CurrencySettings';
 import UserManagement from '../components/UserManagement';
 import PageHeader from '../components/PageHeader';
 import ThemeToggle from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { useModule } from '@/lib/modules';
+import { useMoney } from '@/lib/currency';
 
 const SettingsPage: React.FC = () => {
     const { user, logout } = useAuth();
     const camera = useModule('camera');
+    const { symbol } = useMoney();
     const [isSignOutOpen, setIsSignOutOpen] = useState(false);
     const [printers, setPrinters] = useState<Printer[]>([]);
     const [spools, setSpools] = useState<Spool[]>([]);
@@ -328,8 +331,10 @@ const SettingsPage: React.FC = () => {
                                     const alreadyAdded = printers.some(
                                         p => p.moonraker_host === dp.host && Number(p.moonraker_port) === Number(dp.port)
                                     );
+                                    // Discovery finds OctoPrint too, but only Moonraker can be synced so far
+                                    const unsupported = dp.type === 'octoprint';
                                     return (
-                                        <div key={idx} className={`bg-fill rounded-xl p-4 flex items-center justify-between ${alreadyAdded ? 'opacity-60' : ''}`}>
+                                        <div key={idx} className={`bg-fill rounded-xl p-4 flex items-center justify-between ${alreadyAdded || unsupported ? 'opacity-60' : ''}`}>
                                             <div>
                                                 <h4 className="font-semibold text-foreground">{dp.name}</h4>
                                                 <p className="text-xs text-muted-foreground font-mono mt-0.5">{dp.host}:{dp.port} ({dp.type})</p>
@@ -338,6 +343,8 @@ const SettingsPage: React.FC = () => {
                                                 <span className="flex items-center gap-1.5 text-xs font-semibold text-success">
                                                     <CheckCircle2 size={14} /> Already added
                                                 </span>
+                                            ) : unsupported ? (
+                                                <span className="text-xs font-semibold text-muted-foreground">OctoPrint: not supported yet</span>
                                             ) : (
                                                 <button
                                                     onClick={() => {
@@ -443,7 +450,7 @@ const SettingsPage: React.FC = () => {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-medium text-muted-foreground mb-1">Electricity Rate (€/kWh)</label>
+                                <label className="block text-xs font-medium text-muted-foreground mb-1">Electricity Rate ({symbol}/kWh)</label>
                                 <input
                                     type="number"
                                     step="0.0001"
@@ -632,7 +639,7 @@ const SettingsPage: React.FC = () => {
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">Elec Rate (€/kWh)</label>
+                                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">Elec Rate ({symbol}/kWh)</label>
                                             <input
                                                 type="number"
                                                 step="0.0001"
@@ -707,7 +714,8 @@ const SettingsPage: React.FC = () => {
                 </div>
             </div>
 
-            {/* Modules and Users Sections (admins only) */}
+            {/* Currency, Modules and Users Sections (admins only) */}
+            {user?.is_staff && <CurrencySettings />}
             {user?.is_staff && <ModuleSettings />}
             {user?.is_staff && <UserManagement />}
 

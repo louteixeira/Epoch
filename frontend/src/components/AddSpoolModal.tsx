@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import SheetHeader from './SheetHeader';
 import { api } from '../api/endpoints';
 import type { Material } from '../api/endpoints';
+import { useMoney } from '@/lib/currency';
 
 interface AddSpoolModalProps {
     isOpen: boolean;
@@ -31,6 +32,7 @@ const getColorHexFromName = (name: string): string | null => {
 };
 
 const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolAdded, materials }) => {
+    const { symbol } = useMoney();
     const customColorRef = useRef<HTMLInputElement>(null);
     const [loading, setLoading] = useState(false);
     const [formError, setFormError] = useState('');
@@ -213,7 +215,7 @@ const AddSpoolModal: React.FC<AddSpoolModalProps> = ({ isOpen, onClose, onSpoolA
                             </select>
                         </div>
                         <div>
-                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Price (€)</label>
+                            <label className="block text-[13px] font-medium text-muted-foreground mb-1.5">Price ({symbol})</label>
                             <input
                                 type="number"
                                 step="0.01"

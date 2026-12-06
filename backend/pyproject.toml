@@ -1,8 +1,7 @@
 [project]
-name = "backend"
+name = "epoch"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
+description = "The print notebook that knows your spools: syncs Klipper printers, matches prints to spools and tracks their cost."
 requires-python = ">=3.12"
 dependencies = [
     "django>=6.0.1",
