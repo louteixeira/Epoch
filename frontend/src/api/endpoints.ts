@@ -54,7 +54,7 @@ export interface PrinterCamera {
     source?: 'typed' | 'moonraker' | 'found' | null;
 }
 
-// Settings of the whole installation, the same for everyone (Settings → General)
+// Settings of the whole installation, the same for everyone (Settings → Currency)
 export interface SiteSettings {
     currency: string;
 }

@@ -52,7 +52,7 @@ const LostChart: React.FC<{ months: FailureStats['months'] }> = ({ months }) => 
             <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
                     <XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={4} />
-                    <YAxis orientation="right" tickFormatter={formatWhole} axisLine={false} tickLine={false} tick={axisTick} width={40} tickCount={4} allowDecimals={false} />
+                    <YAxis orientation="right" tickFormatter={formatWhole} axisLine={false} tickLine={false} tick={axisTick} width={52} tickCount={4} allowDecimals={false} />
                     <Tooltip
                         cursor={{ fill: 'var(--fill)' }}
                         content={({ active, payload }) => {

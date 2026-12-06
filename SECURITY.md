@@ -15,9 +15,9 @@ your LAN and has no hardening for the open internet.
   it works when opened by the machine's IP address. Set `ALLOWED_HOSTS` in
   `.env` to the names and addresses you use, e.g.
   `ALLOWED_HOSTS=epoch.local,192.168.1.10`.
-- **Printers are trusted.** Epoch connects to whatever address a printer or
-  camera is given in Settings, so only admins you trust should have accounts
-  that can change them.
+- **Only give accounts to people you trust.** Epoch connects to whatever
+  address a printer or camera is given in Settings, and any signed-in user can
+  add or change printers and cameras.
 
 ## Reporting a vulnerability
 
