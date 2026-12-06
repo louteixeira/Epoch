@@ -7,7 +7,9 @@ import PageHeader from '../components/PageHeader';
 import CreationDetailsModal from '../components/CreationDetailsModal';
 import LivePrints from '../components/LivePrints';
 import { JOB_STATUS } from '@/lib/jobStatus';
-import { cn, formatEuros, timeAgo } from '@/lib/utils';
+import { cn, timeAgo } from '@/lib/utils';
+import Money from '@/components/Money';
+import { useMoney } from '@/lib/currency';
 
 // A group needs this many prints before it can be called the one that fails most
 const MIN_JOBS_TO_BLAME = 3;
@@ -31,7 +33,7 @@ const Lost: React.FC<{ label: string; counts: FailureCounts; lead?: boolean }> =
     <div className="min-w-0">
         <div className="text-[13px] font-medium text-muted-foreground">{label}</div>
         <div className={cn('font-bold tracking-tight tabular-nums mt-0.5', lead ? 'text-4xl' : 'text-2xl', counts.lost_cost > 0 ? 'text-foreground' : 'text-subtle')}>
-            {formatEuros(counts.lost_cost)}
+            <Money amount={counts.lost_cost} />
         </div>
         <div className="text-[13px] text-muted-foreground tabular-nums mt-1">
             {formatWeight(counts.lost_g)} of filament · {failedOf(counts)}
@@ -43,13 +45,14 @@ const axisTick = { fill: 'var(--subtle)', fontSize: 11 };
 
 // Lost money per month; this month in full colour, the ones before it lighter
 const LostChart: React.FC<{ months: FailureStats['months'] }> = ({ months }) => {
+    const { formatWhole } = useMoney();
     const data = months.map(m => ({ ...m, label: monthName(m.month) }));
     return (
         <div className="h-44 w-full">
             <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
                     <XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={4} />
-                    <YAxis orientation="right" tickFormatter={v => `€${v}`} axisLine={false} tickLine={false} tick={axisTick} width={40} tickCount={4} allowDecimals={false} />
+                    <YAxis orientation="right" tickFormatter={formatWhole} axisLine={false} tickLine={false} tick={axisTick} width={52} tickCount={4} allowDecimals={false} />
                     <Tooltip
                         cursor={{ fill: 'var(--fill)' }}
                         content={({ active, payload }) => {
@@ -58,7 +61,7 @@ const LostChart: React.FC<{ months: FailureStats['months'] }> = ({ months }) => 
                             return (
                                 <div className="rounded-xl bg-popover shadow-raised px-3 py-2 text-[13px]">
                                     <div className="text-muted-foreground">{monthName(m.month, 'long')}</div>
-                                    <div className="font-semibold tabular-nums">{formatEuros(m.lost_cost)} · {formatWeight(m.lost_g)}</div>
+                                    <div className="font-semibold tabular-nums"><Money amount={m.lost_cost} /> · {formatWeight(m.lost_g)}</div>
                                     <div className="text-muted-foreground tabular-nums">{failedOf(m)}</div>
                                 </div>
                             );
@@ -135,7 +138,7 @@ const RecentFailure: React.FC<{ failure: FailureStats['recent_failures'][number]
                     </span>
                 </span>
                 <span className="shrink-0 text-right tabular-nums">
-                    <span className="block text-sm font-semibold">{formatEuros(failure.lost_cost)}</span>
+                    <span className="block text-sm font-semibold"><Money amount={failure.lost_cost} /></span>
                     <span className="block text-xs text-muted-foreground">{formatWeight(failure.lost_g)}</span>
                 </span>
                 <ChevronRight size={16} className="shrink-0 text-subtle group-hover:text-muted-foreground" />

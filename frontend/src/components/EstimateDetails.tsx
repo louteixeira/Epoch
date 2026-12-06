@@ -7,6 +7,7 @@ import SegmentedControl from './SegmentedControl';
 import StatTile from './StatTile';
 import { UNKNOWN_COLOR } from '@/lib/utils';
 import { errorMessage, formatDuration } from '@/lib/estimates';
+import Money from '@/components/Money';
 
 const NOTE_TEXT: Record<EstimateNote, string> = {
     supports: "It uses supports, which aren't counted, so expect a little more filament and time.",
@@ -171,19 +172,19 @@ const EstimateDetails: React.FC<Props> = ({ estimate, printers, spools, onChange
                     {usage.grams}g
                 </StatTile>
                 <StatTile label="Total Cost" icon={Coins}>
-                    €{usage.cost.total_cost.toFixed(2)}
+                    <Money amount={usage.cost.total_cost} />
                 </StatTile>
             </div>
 
             <div className="bg-fill rounded-xl divide-y divide-border text-sm">
                 <div className="flex justify-between px-4 py-2.5">
                     <span className="text-muted-foreground">Filament Cost</span>
-                    <span className="font-medium text-foreground tabular-nums">€{usage.cost.filament_cost.toFixed(2)}</span>
+                    <span className="font-medium text-foreground tabular-nums"><Money amount={usage.cost.filament_cost} /></span>
                 </div>
                 <div className="flex justify-between px-4 py-2.5">
                     <span className="text-muted-foreground">Electricity Cost</span>
                     <span className="font-medium text-foreground tabular-nums">
-                        {estimate.printer === null ? 'No printer' : `€${usage.cost.electricity_cost.toFixed(2)}`}
+                        {estimate.printer === null ? 'No printer' : <Money amount={usage.cost.electricity_cost} />}
                     </span>
                 </div>
             </div>

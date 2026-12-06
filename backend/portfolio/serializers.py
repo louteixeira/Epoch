@@ -7,7 +7,7 @@ from .estimation import summarize
 from .grouping import PrintSuggester, same_model
 from .materials import round_grams
 from .models import (
-    Estimate, PlannedPrint, Printer, Spool, SpoolLoad, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool,
+    Estimate, PlannedPrint, Printer, SiteSettings, Spool, SpoolLoad, Print, PrintCategory, PrintJob, PrintJobArtifact, PrintJobSpool,
 )
 
 
@@ -15,6 +15,14 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('id', 'username', 'email', 'is_staff')
+
+
+class SiteSettingsSerializer(serializers.ModelSerializer):
+    currency = serializers.RegexField(r"^[A-Z]{3}$", error_messages={"invalid": "A three-letter currency code, like EUR."})
+
+    class Meta:
+        model = SiteSettings
+        fields = ["currency"]
 
 
 class RegisterSerializer(serializers.ModelSerializer):

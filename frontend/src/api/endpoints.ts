@@ -54,6 +54,11 @@ export interface PrinterCamera {
     source?: 'typed' | 'moonraker' | 'found' | null;
 }
 
+// Settings of the whole installation, the same for everyone (Settings → Currency)
+export interface SiteSettings {
+    currency: string;
+}
+
 // An optional part of Epoch an admin can switch off in Settings (backend/modules)
 export interface Module {
     id: string;
@@ -325,6 +330,14 @@ export const api = {
     },
     getPrinterLive: async (id: number) => {
         const response = await client.get<PrinterLive>(`/printers/${id}/live/`);
+        return response.data;
+    },
+    getSiteSettings: async () => {
+        const response = await client.get<SiteSettings>('/settings/');
+        return response.data;
+    },
+    setSiteSettings: async (settings: Partial<SiteSettings>) => {
+        const response = await client.patch<SiteSettings>('/settings/', settings);
         return response.data;
     },
     getModules: async () => {

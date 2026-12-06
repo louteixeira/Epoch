@@ -9,6 +9,7 @@ import { appLink } from '@/lib/links';
 import { inApp, latestDownload, openInApp, readDownload } from '@/lib/shell';
 import type { Download } from '@/lib/shell';
 import { cn, timeAgo } from '@/lib/utils';
+import Money from '@/components/Money';
 
 const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
@@ -154,7 +155,7 @@ const EstimateDrop: React.FC<Props> = ({ printer }) => {
                     <div className="grid grid-cols-3 gap-2">
                         <StatTile label="Time" icon={Clock}>{formatDuration(usage.print_time_seconds)}</StatTile>
                         <StatTile label="Filament" icon={Scale}>{usage.grams}g</StatTile>
-                        <StatTile label="Cost" icon={Coins}>€{usage.cost.total_cost.toFixed(2)}</StatTile>
+                        <StatTile label="Cost" icon={Coins}><Money amount={usage.cost.total_cost} /></StatTile>
                     </div>
                     {usage.shortages.map(s => (
                         <p key={s.spool} className="text-xs font-medium text-warning">
