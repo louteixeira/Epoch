@@ -85,6 +85,15 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": DATA_DIR / "db.sqlite3",
+        # Several workers and threads share one file: WAL lets reads run during
+        # a write, the timeout waits for a busy lock instead of failing, and
+        # IMMEDIATE takes the write lock up front so a transaction can't fail
+        # with "database is locked" halfway through.
+        "OPTIONS": {
+            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+            "timeout": 5,
+            "transaction_mode": "IMMEDIATE",
+        },
     }
 }
 
