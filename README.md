@@ -45,7 +45,7 @@ Desktop (Windows, macOS) set `DISCOVERY_SUBNET` in `.env`.
 Run it on your home or another private network, create the admin account
 straight away, and set `ALLOWED_HOSTS` in `.env`: see [SECURITY.md](SECURITY.md).
 
-### Desktop app (Windows, beta)
+### Desktop app (Windows)
 
 A Windows installer with a tray widget; it runs its own server on
 `127.0.0.1:47613`. Building it needs Rust (MSVC), Node 22+ and
@@ -76,6 +76,6 @@ Without Docker, after building the frontend and running `collectstatic`:
 uv --directory backend run python serve.py --port 8000 --data-dir data
 ```
 
-## Licence
+## License
 
 MIT, see [LICENSE](LICENSE).
