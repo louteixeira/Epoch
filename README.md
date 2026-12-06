@@ -78,5 +78,4 @@ uv --directory backend run python serve.py --port 8000 --data-dir data
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Third-party software it ships with:
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT, see [LICENSE](LICENSE).
