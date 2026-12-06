@@ -14,6 +14,7 @@ import EstimateSourceBadge from '../components/EstimateSourceBadge';
 import { errorMessage, formatDuration, trimGcode, uploadProblem } from '@/lib/estimates';
 import { openExternal } from '@/lib/shell';
 import { cn, timeAgo } from '@/lib/utils';
+import Money from '@/components/Money';
 
 type View = 'queued' | 'printed';
 
@@ -214,7 +215,7 @@ const PlannedCard: React.FC<CardProps> = ({ planned, rank, busy, uploadRules, on
                         <span className="text-muted-foreground">
                             {total.grams}g{estimate.plates.length > 1 ? ` · ${estimate.plates.length} plates` : ''}
                         </span>
-                        <span className="font-semibold text-foreground">€{total.cost.total_cost.toFixed(2)}</span>
+                        <span className="font-semibold text-foreground"><Money amount={total.cost.total_cost} /></span>
                     </div>
                 )}
                 {!printed && <SpoolFit planned={planned} />}
