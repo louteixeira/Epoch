@@ -26,7 +26,15 @@ const sum = (months: FailureCounts[]): FailureCounts => months.reduce(
 );
 
 const failedOf = ({ jobs, failed }: { jobs: number; failed: number }) =>
-    jobs ? `${failed} of ${jobs} ${jobs === 1 ? 'print' : 'prints'} failed` : 'No prints';
+    jobs ? `${failed} of ${jobs} failed` : 'No prints';
+
+// One all-time figure: a small label over a large number
+const Stat: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+    <div className="bg-card rounded-2xl shadow-card p-4 sm:p-5 min-w-0">
+        <div className="text-[13px] font-medium text-muted-foreground truncate">{label}</div>
+        <div className="text-2xl sm:text-3xl font-bold tracking-tight tabular-nums mt-0.5 truncate">{children}</div>
+    </div>
+);
 
 // What a span of months lost: the money large, the filament and the count below
 const Lost: React.FC<{ label: string; counts: FailureCounts; lead?: boolean }> = ({ label, counts, lead }) => (
@@ -36,7 +44,7 @@ const Lost: React.FC<{ label: string; counts: FailureCounts; lead?: boolean }> =
             <Money amount={counts.lost_cost} />
         </div>
         <div className="text-[13px] text-muted-foreground tabular-nums mt-1">
-            {formatWeight(counts.lost_g)} of filament · {failedOf(counts)}
+            {formatWeight(counts.lost_g)} · {failedOf(counts)}
         </div>
     </div>
 );
@@ -78,10 +86,9 @@ const LostChart: React.FC<{ months: FailureStats['months'] }> = ({ months }) => 
     );
 };
 
-const Card: React.FC<{ title: string; hint?: string | null; children: React.ReactNode; className?: string }> = ({ title, hint, children, className }) => (
+const Card: React.FC<{ title: string; children: React.ReactNode; className?: string }> = ({ title, children, className }) => (
     <section className={cn('bg-card rounded-2xl shadow-card p-5', className)}>
         <h2 className="font-semibold">{title}</h2>
-        {hint && <p className="text-[13px] text-muted-foreground mt-0.5">{hint}</p>}
         <div className="mt-4">{children}</div>
     </section>
 );
@@ -95,18 +102,18 @@ const worstOf = (groups: Group[]) => groups
     .filter(g => g.jobs >= MIN_JOBS_TO_BLAME && g.failed > 0)
     .sort((a, b) => b.failed / b.jobs - a.failed / a.jobs)[0];
 
-// How often each material or printer fails, with the one that fails most called out
+// How often each material or printer fails, the one that fails most in red
 const Rates: React.FC<{ title: string; groups: Group[] }> = ({ title, groups }) => {
     const worst = worstOf(groups);
     return (
-        <Card title={title} hint={worst && groups.length > 1 ? `${worst.name} fails most: ${failRate(worst)}% of its prints.` : null}>
+        <Card title={title}>
             <ul className="space-y-3.5">
                 {groups.map(g => (
                     <li key={g.name}>
                         <div className="flex items-baseline justify-between gap-3 text-sm">
                             <span className={cn('font-medium truncate', g === worst && 'text-destructive')}>{g.name}</span>
                             <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
-                                {g.failed} of {g.jobs} failed · <span className="font-semibold text-foreground">{failRate(g)}%</span>
+                                {g.failed} of {g.jobs} · <span className="font-semibold text-foreground">{failRate(g)}%</span>
                             </span>
                         </div>
                         <div className="mt-1.5 h-1.5 rounded-full bg-fill overflow-hidden" aria-hidden>
@@ -119,7 +126,8 @@ const Rates: React.FC<{ title: string; groups: Group[] }> = ({ title, groups }) 
     );
 };
 
-const RecentFailure: React.FC<{ failure: FailureStats['recent_failures'][number]; onOpen: () => void }> = ({ failure, onOpen }) => {
+// showPrinter names the printer it failed on, when there is more than one
+const RecentFailure: React.FC<{ failure: FailureStats['recent_failures'][number]; showPrinter: boolean; onOpen: () => void }> = ({ failure, showPrinter, onOpen }) => {
     // A print the printer finished but that came out wrong is the user's 👎
     const status = failure.outcome === 'ABORTED' ? JOB_STATUS.cancelled : JOB_STATUS.failed;
     const Icon = failure.outcome === 'SUCCESS' ? ThumbsDown : status.icon;
@@ -133,7 +141,7 @@ const RecentFailure: React.FC<{ failure: FailureStats['recent_failures'][number]
                 <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium truncate">{failure.title || 'Untitled Job'}</span>
                     <span className="block text-[13px] text-muted-foreground truncate">
-                        {[why, failure.printer_name, timeAgo(failure.started_at)].filter(Boolean).join(' · ')}
+                        {[why, showPrinter && failure.printer_name, timeAgo(failure.started_at)].filter(Boolean).join(' · ')}
                         {failure.notes && <span className="text-subtle"> — {failure.notes}</span>}
                     </span>
                 </span>
@@ -166,7 +174,7 @@ const Portfolio: React.FC<{ watchId?: number | null }> = ({ watchId = null }) =>
 
     const header = (
         <>
-            <PageHeader title="Overview" subtitle="How your prints are going, and what the ones that went wrong cost you." />
+            <PageHeader title="Overview" />
             <LivePrints expandId={watchId} />
         </>
     );
@@ -200,6 +208,14 @@ const Portfolio: React.FC<{ watchId?: number | null }> = ({ watchId = null }) =>
         <div className="space-y-6">
             {header}
 
+            {/* All time */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <Stat label={totals.jobs === 1 ? 'Print' : 'Prints'}>{totals.jobs.toLocaleString()}</Stat>
+                <Stat label="Printing">{Math.round(totals.print_time_seconds / 3600).toLocaleString()} h</Stat>
+                <Stat label="Filament">{formatWeight(totals.material_used_g)}</Stat>
+                <Stat label="Success rate">{Math.round(((totals.jobs - totals.failed) / totals.jobs) * 100)}%</Stat>
+            </div>
+
             {/* What failures cost: this month first, the year beside it, then month by month */}
             <div className="pt-2 space-y-3">
                 <h2 className="text-xl font-semibold text-foreground">What failures cost</h2>
@@ -220,10 +236,10 @@ const Portfolio: React.FC<{ watchId?: number | null }> = ({ watchId = null }) =>
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-                <Card title="Recent failures" hint={stats.recent_failures.length ? 'Open one to see what it used, or note what went wrong.' : null}>
+                <Card title="Recent failures">
                     {stats.recent_failures.length ? (
                         <ul className="divide-y divide-border">
-                            {stats.recent_failures.map(f => <RecentFailure key={f.id} failure={f} onOpen={() => openJob(f.id)} />)}
+                            {stats.recent_failures.map(f => <RecentFailure key={f.id} failure={f} showPrinter={stats.by_printer.length > 1} onOpen={() => openJob(f.id)} />)}
                         </ul>
                     ) : (
                         <p className="text-sm text-muted-foreground">Nothing has failed yet.</p>
@@ -240,10 +256,6 @@ const Portfolio: React.FC<{ watchId?: number | null }> = ({ watchId = null }) =>
                     {stats.by_printer.length > 1 && <Rates title="Failures by printer" groups={stats.by_printer} />}
                 </div>
             </div>
-
-            <p className="text-center text-[13px] text-subtle tabular-nums">
-                All time: {totals.jobs} {totals.jobs === 1 ? 'print' : 'prints'} · {Math.round(totals.print_time_seconds / 3600)} h printing · {formatWeight(totals.material_used_g)} of filament
-            </p>
 
             <CreationDetailsModal
                 isOpen={job !== null}
