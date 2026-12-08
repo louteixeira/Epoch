@@ -12,6 +12,7 @@ import type { PrinterFilament } from './Attention';
 import EstimateDrop from './EstimateDrop';
 import NowPrinting from './NowPrinting';
 import { ACTIVE_STATES, usePrintersLive } from '@/lib/live';
+import { useMoney } from '@/lib/currency';
 
 // Opening the widget reloads it, but not again within this long (focus and visibility both fire)
 const RELOAD_GAP_MS = 5000;
@@ -62,6 +63,7 @@ interface SyncState {
 const SyncBar: React.FC<{ data: WidgetData; sync: SyncState; onSync: () => void }> = ({ data, sync, onSync }) => {
     const synced = oldestSync(data.printers);
     const { lastPrint } = data;
+    const money = useMoney();
     const { running, failed, quiet } = sync;
     const syncedText = synced ? `History synced ${timeAgo(synced)}` : 'History not synced yet';
     return (
@@ -88,7 +90,7 @@ const SyncBar: React.FC<{ data: WidgetData; sync: SyncState; onSync: () => void 
                     className="block w-full text-left text-xs text-subtle truncate hover:text-muted-foreground"
                 >
                     Last job: {lastPrint.print_name}
-                    {lastPrint.cost && ` · €${lastPrint.cost.total_cost.toFixed(2)}`} · {timeAgo(lastPrint.started_at)}
+                    {lastPrint.cost && ` · ${money.format(lastPrint.cost.total_cost)}`} · {timeAgo(lastPrint.started_at)}
                 </button>
             )}
         </div>

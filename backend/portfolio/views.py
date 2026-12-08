@@ -34,7 +34,7 @@ from .gcode_meta import (
 )
 from .materials import DEFAULT_MATERIAL, MATERIALS, mm_to_grams, round_grams
 from .models import (
-    Estimate, PlannedPrint, Printer, PrinterSlot, Print, PrintCategory, PrintJob, PrintJobArtifact, Spool, PrintJobSpool,
+    Estimate, PlannedPrint, Printer, PrinterSlot, SiteSettings, Print, PrintCategory, PrintJob, PrintJobArtifact, Spool, PrintJobSpool,
     SpoolLoad,
 )
 from .serializers import (
@@ -47,13 +47,14 @@ from .serializers import (
     PrintJobArtifactSerializer,
     SpoolSerializer,
     RegisterSerializer,
+    SiteSettingsSerializer,
     UserSerializer,
 )
 from rest_framework import generics
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.views import APIView
 from django.contrib.auth.models import User
-from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
+from rest_framework.permissions import SAFE_METHODS, AllowAny, IsAdminUser, IsAuthenticated
 
 
 class HealthView(APIView):
@@ -100,6 +101,18 @@ class RegistrationStatusView(APIView):
 
     def get(self, request):
         return Response({"first_run": not User.objects.exists()})
+
+
+class SiteSettingsView(generics.RetrieveUpdateAPIView):
+    """GET: the installation's settings (anyone signed in). PATCH: an admin changes them."""
+    serializer_class = SiteSettingsSerializer
+    http_method_names = ["get", "patch"]
+
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method in SAFE_METHODS else [IsAdminUser()]
+
+    def get_object(self):
+        return SiteSettings.load()
 
 
 class UserView(generics.RetrieveAPIView):

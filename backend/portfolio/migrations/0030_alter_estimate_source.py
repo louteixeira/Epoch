@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('portfolio', '0028_spool_loads'),
+        ('portfolio', '0029_site_settings'),
     ]
 
     operations = [

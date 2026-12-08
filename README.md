@@ -59,6 +59,9 @@ admin; others are added from Settings). Data lives in the `epoch_data` volume.
 On Linux the container uses host networking so it can find printers; on Docker
 Desktop (Windows, macOS) set `DISCOVERY_SUBNET` in `.env`.
 
+Run it on your home or another private network, create the admin account
+straight away, and set `ALLOWED_HOSTS` in `.env`: see [SECURITY.md](SECURITY.md).
+
 ### Desktop app (Windows)
 
 A Windows installer with a tray widget; it runs its own server on
@@ -89,3 +92,7 @@ Without Docker, after building the frontend and running `collectstatic`:
 ```bash
 uv --directory backend run python serve.py --port 8000 --data-dir data
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -44,7 +44,7 @@ class Printer(models.Model):
     )
 
     electricity_cost_per_kwh = models.DecimalField(
-        max_digits=6, decimal_places=4, default=0.25, help_text="Electricity cost per kWh in EUR"
+        max_digits=6, decimal_places=4, default=0.25, help_text="Electricity cost per kWh, in the app's currency"
     )
 
     mounted_spool = models.ForeignKey(
@@ -264,7 +264,7 @@ class Spool(models.Model):
     )
 
     price = models.DecimalField(
-        max_digits=10, decimal_places=2, null=True, blank=True, help_text="Price paid for the spool in EUR"
+        max_digits=10, decimal_places=2, null=True, blank=True, help_text="Price paid for the spool, in the app's currency"
     )
 
     archived_at = models.DateTimeField(
@@ -612,3 +612,14 @@ class PlannedPrint(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class SiteSettings(models.Model):
+    """Settings of the whole installation, the same for everyone: one row, made on first use."""
+
+    # ISO 4217 code every price and cost is in; changing it relabels amounts, it doesn't convert them
+    currency = models.CharField(max_length=3, default="EUR")
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]

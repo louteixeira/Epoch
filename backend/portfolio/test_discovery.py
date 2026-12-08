@@ -124,10 +124,12 @@ class MdnsTests(TestCase):
         that really answer as Moonraker when verified."""
         FakeZeroconf.services = services
         types = tuple({t for (t, _) in services})
-        probe = lambda hosts: [
-            {"name": "Creality Hi-0810", "host": h, "port": 7125, "type": "moonraker"}
-            for h in hosts if h in vendor_moonraker
-        ]
+        def probe(hosts):
+            return [
+                {"name": "Creality Hi-0810", "host": h, "port": 7125, "type": "moonraker"}
+                for h in hosts if h in vendor_moonraker
+            ]
+
         with patch("portfolio.discovery.Zeroconf", FakeZeroconf),                 patch("portfolio.discovery.ServiceBrowser", FakeBrowser),                 patch("portfolio.discovery.ZeroconfServiceTypes.find", return_value=types),                 patch("portfolio.discovery.probe_for_moonraker", side_effect=probe):
             return find_by_mdns()
 

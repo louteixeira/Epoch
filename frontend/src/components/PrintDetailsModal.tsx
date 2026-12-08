@@ -5,7 +5,7 @@ import type { Print, PrintJob } from '../api/endpoints';
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { formatDuration } from '@/lib/estimates';
 import { jobStatus, jobTitle } from '@/lib/jobStatus';
-import { formatEuros } from '@/lib/utils';
+import Money from '@/components/Money';
 import { CloseButton } from './SheetHeader';
 import StatTile from './StatTile';
 import CostSummary from './CostSummary';
@@ -193,7 +193,7 @@ const PrintDetailsModal: React.FC<PrintDetailsModalProps> = ({ isOpen, onClose, 
                                                             {job.material_used_g || 0}g
                                                         </p>
                                                     </div>
-                                                    <span className="font-semibold text-foreground tabular-nums shrink-0">{formatEuros(job.cost?.total_cost ?? 0)}</span>
+                                                    <span className="font-semibold text-foreground tabular-nums shrink-0"><Money amount={job.cost?.total_cost ?? 0} /></span>
                                                     <ChevronRight size={16} className="shrink-0 text-subtle group-hover:text-muted-foreground" />
                                                 </button>
                                                 <button

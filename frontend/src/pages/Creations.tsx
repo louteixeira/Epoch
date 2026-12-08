@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import PageHeader from '../components/PageHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import SearchField from '../components/SearchField';
+import Money from '@/components/Money';
 
 // The gallery's views: every card, or those with filament missing a spool
 const ALL_VIEW = 'all';
@@ -68,7 +69,7 @@ const GalleryCard: React.FC<GalleryCardProps> = ({ title, thumbnail, time, corne
             <div className="flex items-center justify-between mt-1 text-[13px] tabular-nums">
                 <div className="flex items-center text-muted-foreground min-w-0">{meta}</div>
                 {cost !== undefined && cost >= 0 && (
-                    <span className="font-semibold text-foreground">€{cost.toFixed(2)}</span>
+                    <span className="font-semibold text-foreground"><Money amount={cost} /></span>
                 )}
             </div>
         </div>
