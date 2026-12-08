@@ -11,6 +11,7 @@ import PageHeader from '../components/PageHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import ConfirmationModal from '../components/ConfirmationModal';
 import EstimateSourceBadge from '../components/EstimateSourceBadge';
+import SliceButton from '../modules/slicing/SliceButton';
 import { errorMessage, formatDuration, trimGcode, uploadProblem } from '@/lib/estimates';
 import { openExternal } from '@/lib/shell';
 import { cn, timeAgo } from '@/lib/utils';
@@ -162,7 +163,7 @@ const PlannedCard: React.FC<CardProps> = ({ planned, rank, busy, uploadRules, on
                 {total?.print_time_seconds ? (
                     <div className="absolute top-2.5 right-2.5 material px-2 py-0.5 rounded-full text-xs font-medium text-foreground tabular-nums flex items-center gap-1">
                         <Clock size={12} />
-                        {estimate?.source === 'METADATA' ? '' : '≈ '}{formatDuration(total.print_time_seconds)}
+                        {estimate && ['METADATA', 'SLICED'].includes(estimate.source) ? '' : '≈ '}{formatDuration(total.print_time_seconds)}
                     </div>
                 ) : null}
                 {estimate && (
@@ -264,9 +265,10 @@ const EstimateSheet: React.FC<{
     spools: Spool[];
     adding: boolean;
     onChange: (estimate: Estimate) => void;
+    onSliced: (estimate: Estimate) => void;
     onAdd: () => void;
     onClose: () => void;
-}> = ({ opened, printers, spools, adding, onChange, onAdd, onClose }) => (
+}> = ({ opened, printers, spools, adding, onChange, onSliced, onAdd, onClose }) => (
     <Dialog open={opened !== null} onOpenChange={(open: boolean) => !open && onClose()}>
         <DialogContent showCloseButton={false} className="max-w-2xl sm:max-w-2xl p-0 gap-0 overflow-hidden max-h-[calc(100dvh-2rem)] flex flex-col">
             {opened && (
@@ -283,8 +285,9 @@ const EstimateSheet: React.FC<{
                         <EstimateSourceBadge source={opened.estimate.source} />
                         <CloseButton onClick={onClose} />
                     </div>
-                    <div className="px-6 pb-6 overflow-y-auto">
+                    <div className="px-6 pb-6 overflow-y-auto space-y-6">
                         <EstimateDetails estimate={opened.estimate} printers={printers} spools={spools} onChange={onChange} />
+                        <SliceButton estimate={opened.estimate} onSliced={onSliced} />
                     </div>
                     {!opened.planned && (
                         <div className="px-6 py-4 border-t border-border flex items-center justify-between gap-3">
@@ -412,6 +415,13 @@ const ToPrint: React.FC<{ openId?: number | null }> = ({ openId }) => {
     const estimateChanged = (estimate: Estimate) => {
         setOpened(prev => (prev ? { ...prev, estimate } : prev));
         setItems(prev => prev.map(p => (p.estimate?.id === estimate.id ? { ...p, estimate } : p)));
+    };
+
+    // Slicing replaced the opened estimate with a new one: the sheet and its card show that
+    const estimateSliced = (sliced: Estimate) => {
+        const replaced = opened?.estimate.id;
+        setOpened(prev => (prev ? { ...prev, estimate: sliced } : prev));
+        setItems(prev => prev.map(p => (p.estimate && p.estimate.id === replaced ? { ...p, estimate: sliced } : p)));
     };
 
     const act = async (planned: PlannedPrint, action: Parameters<typeof api.plannedPrintAction>[1], job?: number) => {
@@ -547,6 +557,7 @@ const ToPrint: React.FC<{ openId?: number | null }> = ({ openId }) => {
                 spools={spools}
                 adding={adding}
                 onChange={estimateChanged}
+                onSliced={estimateSliced}
                 onAdd={addChecked}
                 onClose={() => setOpened(null)}
             />

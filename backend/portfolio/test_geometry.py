@@ -51,22 +51,23 @@ MODEL_HEAD = (
 )
 
 
-def make_project(objects, items, plates=None, settings=None, triangle_extra=""):
+def make_project(objects, items, plates=None, settings=None, triangle_extra="", object_extra=""):
     """A Bambu/Orca style 3MF. objects: {root_id: {"parts": [(part_id, mesh, subtype, extras)],
-    "settings": {...}}}; items: [(root_id, transform)]; plates: [[(root_id, instance)]]."""
+    "settings": {...}}}; items: [(root_id, transform)]; plates: [[(root_id, instance)]].
+    object_extra: attributes after an object's and part's id, as OrcaSlicer 2.5 writes them."""
     meshes = []
     roots = []
     config = ['<?xml version="1.0" encoding="UTF-8"?>\n<config>']
     for root_id, obj in objects.items():
         components = []
-        config.append(f'  <object id="{root_id}">')
+        config.append(f'  <object id="{root_id}"{object_extra}>')
         config += [f'    <metadata key="{k}" value="{v}"/>' for k, v in obj.get("settings", {}).items()]
         for part_id, (verts, tris), subtype, extras in obj["parts"]:
             meshes.append(f'<object id="{part_id}" type="model">{mesh_xml(verts, tris, triangle_extra)}</object>')
             components.append(
                 f'<component p:path="/3D/Objects/object_1.model" objectid="{part_id}" transform="{IDENTITY}"/>'
             )
-            config.append(f'    <part id="{part_id}" subtype="{subtype}">')
+            config.append(f'    <part id="{part_id}" subtype="{subtype}"{object_extra}>')
             config += [f'      <metadata key="{k}" value="{v}"/>' for k, v in extras.items()]
             config.append("    </part>")
         config.append("  </object>")
@@ -197,6 +198,16 @@ class ShapeEstimateTests(SimpleTestCase):
                                               plates=[[(2, 0), (4, 0)]], settings=settings))
         self.assertEqual([(f["slot"], f["type"]) for f in plates[0]["filaments"]], [(1, "PLA"), (2, "PETG")])
         self.assertIn("purge", notes)
+
+    def test_orca_2_5_object_attributes_keep_their_slots(self):
+        # OrcaSlicer 2.5 writes <object id="2" auto_drop="1">; its extruder was lost
+        objects = {
+            2: {"parts": [(1, box(10, 10, 10), "normal_part", {})], "settings": {"extruder": "1"}},
+            4: {"parts": [(3, box(10, 10, 10), "normal_part", {})], "settings": {"extruder": "2"}},
+        }
+        plates, _ = estimate(make_project(objects, [(2, IDENTITY), (4, IDENTITY)], plates=[[(2, 0), (4, 0)]],
+                                          object_extra=' auto_drop="1"'))
+        self.assertEqual([f["slot"] for f in plates[0]["filaments"]], [1, 2])
 
     def test_painted_triangles_still_parse(self):
         objects = {2: {"parts": [(1, box(20, 20, 20), "normal_part", {})]}}

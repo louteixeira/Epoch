@@ -21,7 +21,7 @@ class ModulesView(APIView):
     def patch(self, request):
         module_id = request.data.get("id")
         enabled = request.data.get("enabled")
-        if module_id not in {m.id for m in all_modules()} or not isinstance(enabled, bool):
+        if not isinstance(module_id, str) or module_id not in {m.id for m in all_modules()} or not isinstance(enabled, bool):
             return Response({"detail": "Unknown module or missing enabled."}, status=status.HTTP_400_BAD_REQUEST)
         ModuleSetting.objects.update_or_create(module=module_id, defaults={"enabled": enabled})
         return Response(describe())

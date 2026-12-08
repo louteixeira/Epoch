@@ -716,7 +716,7 @@ const SettingsPage: React.FC = () => {
 
             {/* Currency, Modules and Users Sections (admins only) */}
             {user?.is_staff && <CurrencySettings />}
-            {user?.is_staff && <ModuleSettings />}
+            {user?.is_staff && <ModuleSettings printers={printers} />}
             {user?.is_staff && <UserManagement />}
 
             <ConfirmationModal
