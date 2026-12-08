@@ -18,8 +18,3 @@ your LAN and has no hardening for the open internet.
 - **Only give accounts to people you trust.** Epoch connects to whatever
   address a printer or camera is given in Settings, and any signed-in user can
   add or change printers and cameras.
-
-## Reporting a vulnerability
-
-Please report it privately through GitHub: **Security → Report a
-vulnerability** on this repository. Please don't open a public issue for it.
