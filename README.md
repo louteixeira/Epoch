@@ -1,22 +1,12 @@
 # Epoch
 
-**The print notebook that knows your spools.** Before a print: does the
-filament fit, and what will it cost? Afterwards: what did it cost, and what
-worked?
+**The print notebook that knows your spools.** Epoch syncs your Klipper
+printers' history, matches each print to its spool, and tracks filament and
+cost. Self-hosted.
 
-Epoch syncs the print history of your Klipper printers, works out which spool
-each print used from the slicer's G-code, and keeps the grams, electricity and
-cost of every print. It runs on your own machine; nothing leaves your network
-except fetching MakerWorld pages you link.
-
-- **Prints**: every job from the printer, with its preview, time, outcome,
-  filament and cost; group repeats of the same model.
-- **Spools**: what's left on each, matched to prints by material and colour;
-  Creality CFS slots linked to spools.
-- **To Print**: a list of MakerWorld links or sliced files, each with its time,
-  grams and cost before you print it.
-- **Desktop app**: a window plus a tray widget for the last print and what
-  needs attention.
+- **Prints**: every job with its time, outcome, filament and cost.
+- **Spools**: what's left on each, matched to prints automatically.
+- **To Print**: time, filament and cost before you print.
 
 ## Supported printers
 
@@ -49,8 +39,7 @@ straight away, and set `ALLOWED_HOSTS` in `.env`: see [SECURITY.md](SECURITY.md)
 
 A Windows installer with a tray widget; it runs its own server on
 `127.0.0.1:47613`. Building it needs Rust (MSVC), Node 22+ and
-[uv](https://docs.astral.sh/uv/): see [shell/README.md](shell/README.md). The
-installer is not code-signed, so SmartScreen warns on first run.
+[uv](https://docs.astral.sh/uv/): see [shell/README.md](shell/README.md).
 
 ## Development
 
