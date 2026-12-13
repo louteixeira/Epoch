@@ -3,6 +3,8 @@ import { api } from '../api/endpoints';
 import type { Module } from '../api/endpoints';
 import { setModules, useModules } from '@/lib/modules';
 import { cn } from '@/lib/utils';
+import type { Printer } from '../api/endpoints';
+import SlicingSettings from '../modules/slicing/SlicingSettings';
 
 const Switch: React.FC<{ on: boolean; label: string; disabled: boolean; onChange: (on: boolean) => void }> = ({ on, label, disabled, onChange }) => (
     <button
@@ -18,9 +20,14 @@ const Switch: React.FC<{ on: boolean; label: string; disabled: boolean; onChange
     </button>
 );
 
+// A module's own settings, shown under its switch while it's on
+const MODULE_SETTINGS: Record<string, React.FC<{ printers: Printer[] }>> = {
+    slicing: SlicingSettings,
+};
+
 // Settings → Modules (admins only): the optional parts of Epoch, each switched on or off for
 // everyone. Switching one off hides it and keeps its data.
-const ModuleSettings: React.FC = () => {
+const ModuleSettings: React.FC<{ printers: Printer[] }> = ({ printers }) => {
     const { modules, failed } = useModules();
     const [saving, setSaving] = useState<string | null>(null);
     const [error, setError] = useState('');
@@ -46,15 +53,21 @@ const ModuleSettings: React.FC = () => {
                 <p className="text-sm text-muted-foreground mt-0.5">Optional parts of Epoch. Switching one off hides it for everyone and keeps its data.</p>
             </div>
             {modules && <div className="bg-card rounded-2xl shadow-card divide-y divide-border max-w-2xl">
-                {modules.map(m => (
-                    <div key={m.id} className="flex items-center justify-between gap-4 px-5 py-3">
-                        <div className="min-w-0">
-                            <div className="font-medium text-sm text-foreground">{m.name}</div>
-                            <div className="text-xs text-muted-foreground mt-0.5">{m.description}</div>
+                {modules.map(m => {
+                    const Extra = MODULE_SETTINGS[m.id];
+                    return (
+                        <div key={m.id}>
+                            <div className="flex items-center justify-between gap-4 px-5 py-3">
+                                <div className="min-w-0">
+                                    <div className="font-medium text-sm text-foreground">{m.name}</div>
+                                    <div className="text-xs text-muted-foreground mt-0.5">{m.description}</div>
+                                </div>
+                                <Switch on={m.enabled} label={m.name} disabled={saving === m.id} onChange={on => toggle(m, on)} />
+                            </div>
+                            {m.enabled && Extra && <Extra printers={printers} />}
                         </div>
-                        <Switch on={m.enabled} label={m.name} disabled={saving === m.id} onChange={on => toggle(m, on)} />
-                    </div>
-                ))}
+                    );
+                })}
             </div>}
             {!modules && <p className="text-sm text-destructive">Couldn't load the modules. Try again in a moment.</p>}
             {error && <p className="text-sm text-destructive">{error}</p>}

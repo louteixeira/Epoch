@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "modules",
     # Optional modules, switched on and off in Settings → Modules (modules/__init__.py)
     "modules.camera",
+    "modules.slicing",
 ]
 
 MIDDLEWARE = [

@@ -8,6 +8,23 @@ cost. Self-hosted.
 - **Spools**: what's left on each, matched to prints automatically.
 - **To Print**: time, filament and cost before you print.
 
+### Modules
+
+Optional parts an admin switches on or off in **Settings → Modules**:
+
+- **Live camera** (on by default): each printer's camera on the Overview, in
+  the tray and in Settings.
+- **Slicing** (off by default): exact time, filament and cost for a model in
+  To Print before you slice it. Epoch runs [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)'s
+  command line with the settings of your printer's newest print (read from its
+  G-code, so it slices the way your own slicer did) and the spools you choose.
+  Multi-colour prints include the filament purged at each colour change.
+  Install OrcaSlicer 2.5 or later yourself; Epoch finds it in the usual place or
+  takes its path in Settings. OrcaSlicer is AGPL-3.0 and is not bundled:
+  Epoch only runs it as a separate program, so Epoch stays MIT. The path is a
+  program Epoch's server runs, so only admins can set it. In Docker, Orca has
+  to be installed in the container.
+
 ## Supported printers
 
 Klipper printers with Moonraker. Tested on a **Creality Hi with the CFS**;

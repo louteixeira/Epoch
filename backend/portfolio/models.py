@@ -527,6 +527,8 @@ class Estimate(models.Model):
         METADATA = "METADATA", "Slicer metadata"
         GEOMETRY = "GEOMETRY", "Model shape"
         MAKERWORLD = "MAKERWORLD", "MakerWorld print profile"
+        # By the Slicing module (backend/modules/slicing)
+        SLICED = "SLICED", "Sliced by Epoch"
 
     file = models.FileField(
         upload_to="estimates", blank=True, help_text="Uploaded file; cleared after a week"
