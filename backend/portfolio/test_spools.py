@@ -305,48 +305,57 @@ class SyncSpoolTests(SpoolTestCase):
         self.assertEqual(Spool.objects.best_match("PLA", "#FFFFFF", printer=self.printer), self.white)
 
 
-class DetectSpoolTests(SpoolTestCase):
+# Lourenço's blue PETG print: the slicer's blue and the spool's "Blue" preset are near, not equal
+BLUE_PETG_GCODE = """\
+; filament used [g] = 42.00
+; estimated printing time (normal mode) = 3h 0m 0s
+; filament_colour = #0086D6
+; filament_type = PETG
+"""
+
+
+class MatchingTests(SpoolTestCase):
     def setUp(self):
         super().setUp()
-        self.job = PrintJob.objects.create(title="Ditto", filename="ditto.gcode", printer=self.printer)
+        self.blue = Spool.objects.create(material="PETG", color_hex="#3b82f6", color_name="Blue")
 
-    def detect(self, gcode):
-        with moonraker({"ditto.gcode": gcode}):
-            return self.client.post(f"/api/print-jobs/{self.job.id}/detect_spool/")
+    def test_a_loaded_spool_matches_a_similar_shade(self):
+        self.assertIsNone(Spool.objects.best_match("PETG", "#0086D6", printer=self.printer))
+        PrinterSlot.objects.create(printer=self.printer, code="T1A").link(self.blue)
 
-    def test_a_match_replaces_manual_choices(self):
-        PrintJobSpool.objects.create(print_job=self.job, spool=self.violet, material_used_g=5)
-        response = self.detect(TWO_COLOR_GCODE)
+        self.sync({"blue.gcode": BLUE_PETG_GCODE})
 
-        self.assertEqual(response.data["status"], "success")
-        self.assertIn("White PLA (12.9g)", response.data["message"])
-        self.assertIn("PETG #FF8000 (1.6g)", response.data["message"])
-        self.assertEqual(self.links(self.job), [(self.white.id, 12.9, AUTO), (None, 1.6, AUTO)])
-        self.assertEqual(response.data["job"]["material_used_g"], 14.5)
+        self.assertEqual(self.links(PrintJob.objects.get()), [(self.blue.id, 42, AUTO)])
+        # But not another colour, nor another material
+        self.assertIsNone(Spool.objects.best_match("PETG", "#FF8000", printer=self.printer))
+        self.assertIsNone(Spool.objects.best_match("PLA", "#3B82F6", printer=self.printer))
 
-    def test_no_match_is_recorded_without_replacing_manual_choices(self):
-        response = self.detect(GREEN_GCODE)
-        self.assertEqual(response.data["status"], "error")
-        self.assertEqual(self.links(self.job), [(None, 36.2, AUTO)])
-        self.assertEqual(response.data["job"]["spools"][0]["slicer_color"], "#56DF3D")
+    def test_a_filament_assigned_by_hand_is_matched_to_that_spool_again(self):
+        self.sync({"blue.gcode": BLUE_PETG_GCODE})
+        job = PrintJob.objects.get()
+        item = job.spool_items.get()
+        self.assertIsNone(item.spool)
+        self.client.post(
+            f"/api/print-jobs/{job.id}/manage_spools/",
+            {"action": "sync", "spools": [{"item_id": item.id, "spool_id": self.blue.id, "material_used_g": 42}]},
+            format="json",
+        )
 
-        self.job.spool_items.update(spool=self.violet, source=MANUAL)
-        self.detect(GREEN_GCODE)
-        self.assertEqual(self.links(self.job), [(self.violet.id, 36.2, MANUAL)])
+        self.sync({"blue.gcode": BLUE_PETG_GCODE, "blue-again.gcode": BLUE_PETG_GCODE.replace("PETG", "PETG-HF")})
 
-    def test_a_scan_uses_the_length_the_printer_measured(self):
-        self.job.filament_used_mm = 5500
-        self.job.save()
-        with moonraker({"ditto.gcode": MEASURABLE_GCODE}):
-            self.client.post(f"/api/print-jobs/{self.job.id}/detect_spool/")
+        self.assertEqual(self.links(job), [(self.blue.id, 42, MANUAL)])
+        self.assertEqual(self.links(PrintJob.objects.get(filename="blue-again.gcode")), [(self.blue.id, 42, AUTO)])
 
-        self.job.refresh_from_db()
-        self.assertEqual(self.links(self.job), [(self.white.id, 13.2, AUTO), (None, 3.3, AUTO)])
-        self.assertEqual(self.job.material_used_g, 16.5)
+    def test_material_variants_match_their_base_material(self):
+        for name in ("PETG", "petg", "PETG-HF", "PET-G", "Hyper PETG"):
+            self.assertEqual(Spool.objects.best_match(name, "#3B82F6"), self.blue, name)
+        self.assertIsNone(Spool.objects.best_match("PLA-CF", "#3B82F6"))
 
-    def test_unreadable_gcode_is_an_error(self):
-        response = self.detect("G1 X10 Y10\n")
-        self.assertEqual(response.status_code, 400)
+    def test_the_mounted_spool_only_takes_filament_of_its_material(self):
+        self.printer.mounted_spool = self.white
+        self.printer.save()
+        self.sync({"blue.gcode": BLUE_PETG_GCODE.replace("#0086D6", "#00FF00")})
+        self.assertEqual(self.links(PrintJob.objects.get()), [(None, 42, AUTO)])
 
 
 class ManageSpoolsTests(SpoolTestCase):

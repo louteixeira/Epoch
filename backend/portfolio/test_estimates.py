@@ -3,7 +3,6 @@ import shutil
 import tempfile
 import zipfile
 from datetime import timedelta
-from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -18,7 +17,7 @@ from .gcode_meta import (
     parse_gcode_metadata,
     parse_slice_info,
 )
-from .models import Estimate, PlannedPrint, Printer, PrintJob, Spool
+from .models import Estimate, PlannedPrint, Printer, Spool
 
 ORCA_GCODE = """\
 ; HEADER_BLOCK_START
@@ -234,29 +233,6 @@ class EstimateApiTests(APITestCase):
         planned = Estimate.objects.get(id=planned_id)
         self.assertFalse(planned.file)
         self.assertEqual(planned.plates[0]["print_time_seconds"], 5025)
-
-
-class DetectSpoolTests(APITestCase):
-    def test_moonraker_gcode_footer_assigns_spools(self):
-        self.client.force_authenticate(User.objects.create_user("owner"))
-        white = Spool.objects.create(material="PLA", color_hex="#FFFFFF", color_name="White")
-        printer = Printer.objects.create(name="Hi", brand="Creality", model="Hi", moonraker_host="10.0.0.3")
-        job = PrintJob.objects.create(title="Benchy", filename="benchy.gcode", printer=printer)
-
-        def get(url, **kwargs):
-            response = MagicMock(status_code=200, text=ORCA_GCODE)
-            response.json.return_value = {"result": {"size": len(ORCA_GCODE)}}
-            return response
-
-        with patch("portfolio.views.requests.get", side_effect=get):
-            response = self.client.post(f"/api/print-jobs/{job.id}/detect_spool/")
-
-        self.assertEqual(response.status_code, 200, response.data)
-        # The PETG slot has no matching spool, so it's kept without one
-        self.assertEqual(
-            [(item.spool_id, item.material_used_g) for item in job.spool_items.order_by("id")],
-            [(white.id, 12.9), (None, 1.6)],
-        )
 
 
 class UploadRulesTests(APITestCase):

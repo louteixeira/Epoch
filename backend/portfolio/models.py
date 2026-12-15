@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from .costs import compute_cost
 from .gcode_meta import color_distance, parse_hex_color
-from .materials import DEFAULT_MATERIAL, MATERIAL_CHOICES, round_grams
+from .materials import DEFAULT_MATERIAL, MATERIAL_CHOICES, material_code, round_grams
 
 # When a slot's first known spool went in: before any print
 LOADED_ALL_ALONG = datetime(2000, 1, 1, tzinfo=dt_timezone.utc)
@@ -15,6 +15,9 @@ LOADED_ALL_ALONG = datetime(2000, 1, 1, tzinfo=dt_timezone.utc)
 # Largest squared RGB distance at which two colours still count as the same
 # filament: about 63 steps in total, so near-identical shades only
 COLOR_MATCH_THRESHOLD = 4000
+# For a spool loaded in the printer: any shade of its colour family, as slicers
+# and spool presets rarely agree on the hex (about 155 steps in total)
+LOADED_COLOR_MATCH_THRESHOLD = 24000
 
 
 class Printer(models.Model):
@@ -195,38 +198,51 @@ class SpoolQuerySet(models.QuerySet):
         """
         The spool matching a slicer's filament: same material, and the exact
         colour or else the closest one that's still visibly similar. Empty
-        spools are skipped, and spools loaded in the printer's filament slots
-        are tried before the rest of the inventory. Among equally good matches,
-        a spool already in use wins over a fresh one, then the oldest.
+        spools are skipped. In order:
 
-        For a print that ran at `at`, the spools loaded then come first, even
-        one that has since run out and left the inventory: it was there then.
+        1. a spool loaded in the printer's filament slots (when the print ran,
+           for one that ran at `at`, even one that has since left the inventory);
+        2. the spool the user last chose by hand for this filament;
+        3. a loaded spool of a similar shade, as slicer and spool colours rarely agree exactly;
+        4. the rest of the inventory.
+
+        Among equally good matches, a spool already in use wins over a fresh one, then the oldest.
         """
+        material = material_code(material)
         if not material or not color_hex:
             return None
-        if printer and at:
-            loads = SpoolLoad.objects.filter(slot__printer=printer, loaded_at__lte=at).filter(
-                models.Q(unloaded_at=None) | models.Q(unloaded_at__gt=at)
-            )
-            then = Spool.objects.filter(id__in=loads.values("spool_id"), material__iexact=material).order_by("id")
-            loaded = closest_color(list(then), color_hex)
-            if loaded:
-                return loaded
-            loaded_ids = set()
-        else:
-            loaded_ids = set(printer.slots.values_list("spool_id", flat=True)) if printer else set()
-        spools = [
+        usable = [
             spool
             for spool in self.active().filter(material__iexact=material).prefetch_related("print_job_items")
             if spool.remaining_weight_grams > 0
         ]
-        spools.sort(key=lambda spool: (spool.used_weight_grams == 0, spool.id))
-        loaded = [spool for spool in spools if spool.id in loaded_ids]
-        return closest_color(loaded, color_hex) or closest_color(spools, color_hex)
+        usable.sort(key=lambda spool: (spool.used_weight_grams == 0, spool.id))
+        if printer and at:
+            loads = SpoolLoad.objects.filter(slot__printer=printer, loaded_at__lte=at).filter(
+                models.Q(unloaded_at=None) | models.Q(unloaded_at__gt=at)
+            )
+            loaded = list(Spool.objects.filter(id__in=loads.values("spool_id"), material__iexact=material).order_by("id"))
+        else:
+            loaded_ids = set(printer.slots.values_list("spool_id", flat=True)) if printer else set()
+            loaded = [spool for spool in usable if spool.id in loaded_ids]
+        return (
+            closest_color(loaded, color_hex)
+            or self._chosen_before(material, color_hex, usable)
+            or closest_color(loaded, color_hex, LOADED_COLOR_MATCH_THRESHOLD)
+            or closest_color(usable, color_hex)
+        )
+
+    def _chosen_before(self, material, color_hex, usable):
+        """The usable spool the user last assigned by hand to filament of this material and colour."""
+        usable_ids = {spool.id: spool for spool in usable}
+        chosen = PrintJobSpool.objects.filter(
+            source=PrintJobSpool.Source.MANUAL, slicer_color__iexact=color_hex, spool__in=usable_ids
+        ).order_by("-id").values_list("spool_id", "slicer_material")
+        return next((usable_ids[spool_id] for spool_id, slicer_material in chosen if material_code(slicer_material) == material), None)
 
 
-def closest_color(spools, color_hex):
-    """The first spool of the exact colour, else the first of the closest visibly similar one."""
+def closest_color(spools, color_hex, threshold=COLOR_MATCH_THRESHOLD):
+    """The first spool of the exact colour, else the first of the closest one within the threshold."""
     exact = next((spool for spool in spools if spool.color_hex.lower() == color_hex.lower()), None)
     if exact:
         return exact
@@ -234,7 +250,7 @@ def closest_color(spools, color_hex):
     target = parse_hex_color(color_hex)
     if not target:
         return None
-    best, best_dist = None, COLOR_MATCH_THRESHOLD
+    best, best_dist = None, threshold
     for spool in spools:
         rgb = parse_hex_color(spool.color_hex)
         if rgb and (dist := color_distance(target, rgb)) < best_dist:
