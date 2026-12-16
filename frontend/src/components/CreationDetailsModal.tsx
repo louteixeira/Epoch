@@ -122,29 +122,6 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
         }
     }, [job]);
 
-    const handleAutoDetectSpool = async () => {
-        if (!job) return;
-        setUpdating(true);
-        setStatusMsg(null);
-        try {
-            const res = await api.detectSpoolFromGcode(job.id);
-            // Without a match the job still comes back, with its filament recorded as unassigned
-            setStatusMsg({ type: res.status === 'success' ? 'success' : 'error', text: res.message });
-            if (res.job) {
-                setLocalSpools(res.job.spools ? [...res.job.spools] : []);
-                if (onUpdate) {
-                    onUpdate(res.job);
-                }
-            }
-        } catch (err: any) {
-            const errorMsg = err.response?.data?.message || err.message || "Auto-detection failed.";
-            console.error("Auto-detect spool failed", err);
-            setStatusMsg({ type: 'error', text: errorMsg });
-        } finally {
-            setUpdating(false);
-        }
-    };
-
     const handleAddSpoolLocal = (spoolId: number) => {
         const spoolObj = spools.find(s => s.id === spoolId);
         if (!spoolObj) return;
@@ -164,19 +141,10 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
         setLocalSpools(prev => [...prev, newItem]);
     };
 
-    // Gives filament the G-code listed its spool
-    const handleAssignSpoolLocal = (itemId: number, spoolId: number) => {
-        const spoolObj = spools.find(s => s.id === spoolId);
-        if (!spoolObj) return;
-        setLocalSpools(prev => prev.map(item => item.id === itemId ? {
-            ...item,
-            spool: spoolId,
-            spool_name: spoolObj.color_name,
-            spool_material: spoolObj.material,
-            spool_color_hex: spoolObj.color_hex,
-            spool_brand: spoolObj.brand,
-        } : item));
-    };
+    // Gives filament the G-code listed its spool, saved at once so the choice can't be lost
+    const handleAssignSpool = (itemId: number, spoolId: number) => saveSpools(
+        localSpools.map(item => item.id === itemId ? { ...item, spool: spoolId } : item),
+    );
 
     const handleRemoveSpoolLocal = (itemId: number) => {
         setLocalSpools(prev => prev.filter(item => item.id !== itemId));
@@ -186,18 +154,17 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
         setLocalSpools(prev => prev.map(item => item.id === itemId ? { ...item, material_used_g: weight } : item));
     };
 
-    const handleSaveAllChanges = async () => {
-        if (!job) return;
+    const saveSpools = async (items: PrintJobSpoolItem[]) => {
         setUpdating(true);
         setStatusMsg(null);
         try {
             const res = await api.savePrintJobSpools(
                 job.id,
-                localSpools.map(s => ({ item_id: s.id, spool_id: s.spool, material_used_g: s.material_used_g })),
+                items.map(s => ({ item_id: s.id, spool_id: s.spool, material_used_g: s.material_used_g })),
             );
-            if (onUpdate && res.job) {
-                onUpdate(res.job);
+            if (res.job) {
                 setLocalSpools(res.job.spools ? [...res.job.spools] : []);
+                onUpdate?.(res.job);
             }
         } catch (err) {
             console.error("Failed to save spool changes", err);
@@ -206,6 +173,8 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
             setUpdating(false);
         }
     };
+
+    const handleSaveAllChanges = () => saveSpools(localSpools);
 
     if (!job) return null;
 
@@ -291,21 +260,7 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
                         {verdictError && <p className="-mt-4 px-4 text-xs font-medium text-destructive">{verdictError}</p>}
 
                         {/* Filament */}
-                        <Section
-                            title="Filament"
-                            action={
-                                <button
-                                    type="button"
-                                    disabled={updating || !job.printer}
-                                    onClick={handleAutoDetectSpool}
-                                    className="text-[13px] font-medium text-primary hover:bg-primary/10 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 px-2 py-0.5 rounded-md"
-                                    title="Scan printer G-code for filament properties"
-                                >
-                                    <Sparkles size={13} />
-                                    Scan
-                                </button>
-                            }
-                        >
+                        <Section title="Filament">
                             {localSpools.map((item) => (
                                 <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                                     {item.spool !== null ? (
@@ -355,7 +310,7 @@ export const JobDetails: React.FC<JobDetailsProps> = ({ job, onClose, onUpdate, 
                                                 <select
                                                     disabled={updating}
                                                     value=""
-                                                    onChange={(e) => e.target.value && handleAssignSpoolLocal(item.id, Number(e.target.value))}
+                                                    onChange={(e) => e.target.value && handleAssignSpool(item.id, Number(e.target.value))}
                                                     className="mt-1 w-full field py-1 text-xs"
                                                 >
                                                     <option value="">Assign a spool…</option>

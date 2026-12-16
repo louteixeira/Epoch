@@ -32,7 +32,7 @@ from .gcode_meta import (
     parse_thumbnail,
     title_from_filename,
 )
-from .materials import DEFAULT_MATERIAL, MATERIALS, mm_to_grams, round_grams
+from .materials import DEFAULT_MATERIAL, MATERIALS, material_code, mm_to_grams, round_grams
 from .models import (
     Estimate, PlannedPrint, Printer, PrinterSlot, SiteSettings, Print, PrintCategory, PrintJob, PrintJobArtifact, Spool, PrintJobSpool,
     SpoolLoad,
@@ -212,18 +212,18 @@ def detect_spool_from_gcode(printer, filename, file_size, measured_mm=None, star
     for item in detected_items:
         item["weight_g"] = round_grams(item["weight_g"] * scale)
 
-    # A single filament nothing matched is whatever is mounted on the printer
-    if len(detected_items) == 1 and not detected_items[0]["spool"]:
-        detected_items[0]["spool"] = printer.mounted_spool
+    # A single filament nothing matched is whatever is mounted on the printer, unless the slicer named another material
+    mounted = printer.mounted_spool
+    if len(detected_items) == 1 and not detected_items[0]["spool"] and mounted and not mounted.archived_at:
+        material = detected_items[0]["material"]
+        if not material or material_code(material) == material_code(mounted.material):
+            detected_items[0]["spool"] = mounted
     return detected_items
 
 
-def save_detected_spools(print_job, detected_items, overwrite=False):
-    """
-    Replaces a print's spool links with what detection found. Links the user
-    chose are kept unless they asked for the detection themselves (overwrite).
-    """
-    if not overwrite and print_job.spool_items.filter(source=PrintJobSpool.Source.MANUAL).exists():
+def save_detected_spools(print_job, detected_items):
+    """Replaces a print's spool links with what detection found, unless the user chose any of them."""
+    if print_job.spool_items.filter(source=PrintJobSpool.Source.MANUAL).exists():
         return
 
     print_job.spool_items.all().delete()
@@ -236,14 +236,6 @@ def save_detected_spools(print_job, detected_items, overwrite=False):
             slicer_color=item["color"],
             material_used_g=item["weight_g"]
         )
-
-
-def describe_filament(item):
-    """'White PLA (12.9g)' for a matched filament, 'PLA #56DF3D (36.2g)' for one without a spool."""
-    spool = item["spool"]
-    name = f"{spool.color_name} {spool.material}" if spool else f"{item['material'] or 'Unknown'} {item['color']}".strip()
-    return f"{name} ({item['weight_g']:g}g)"
-
 
 
 # Jobs asked of Moonraker's history per request
@@ -787,53 +779,6 @@ class PrintJobViewSet(viewsets.ModelViewSet):
         print_job.print_suggestion_dismissed = True
         print_job.save(update_fields=["print_suggestion_dismissed"])
         return Response(self.get_serializer(print_job).data)
-
-    @action(detail=True, methods=["post"])
-    def detect_spool(self, request, pk=None):
-        print_job = self.get_object()
-        if not print_job.printer:
-            return Response(
-                {"status": "error", "message": "No printer associated with this job."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-            
-        printer = print_job.printer
-        metadata_url = f"{printer.moonraker_url}/server/files/metadata"
-        params = {"filename": print_job.filename}
-        
-        file_size = None
-        try:
-            res = requests.get(metadata_url, params=params, timeout=5)
-            if res.status_code == 200:
-                metadata = res.json().get("result", {})
-                file_size = metadata.get("size")
-        except Exception:
-            pass
-            
-        detected_items = detect_spool_from_gcode(printer, print_job.filename, file_size, print_job.filament_used_mm, print_job.started_at)
-        if not detected_items:
-            return Response(
-                {"status": "error", "message": "Could not read any filament from the G-code. Ensure the printer is online and the file is still on it."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        matched = [item for item in detected_items if item["spool"]]
-        unmatched = [item for item in detected_items if not item["spool"]]
-        # Filament without a spool is recorded too, but on its own it doesn't replace the user's choices
-        save_detected_spools(print_job, detected_items, overwrite=bool(matched))
-        print_job.material_used_g = print_job.filament_total()
-        print_job.save(update_fields=["material_used_g"])
-
-        messages = []
-        if matched:
-            messages.append(f"Successfully detected and assigned spools: {', '.join(map(describe_filament, matched))}.")
-        if unmatched:
-            messages.append(f"No spool in your inventory matches {', '.join(map(describe_filament, unmatched))}.")
-        return Response({
-            "status": "success" if matched else "error",
-            "message": " ".join(messages),
-            "job": self.get_serializer(print_job).data
-        })
 
     @action(detail=True, methods=["post"])
     def manage_spools(self, request, pk=None):

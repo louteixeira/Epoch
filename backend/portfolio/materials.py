@@ -4,6 +4,7 @@ here and nowhere else: spool choices, weight conversions, estimates and the
 frontend (through /api/materials/) all read this table.
 """
 import math
+import re
 
 # code: (label, density in g/cm3)
 MATERIALS = {
@@ -25,6 +26,15 @@ UNKNOWN_MATERIAL = "OTHER"
 MATERIAL_CHOICES = [(code, label) for code, (label, _) in MATERIALS.items()]
 
 FILAMENT_DIAMETER_MM = 1.75
+
+
+def material_code(name):
+    """The material a slicer's filament type is a variant of: 'PETG-HF', 'PET-G'
+    and 'Hyper PETG' are PETG. A name without a known material is kept as it is."""
+    name = (name or "").strip().upper()
+    squashed = re.sub(r"[^A-Z0-9+]", "", name)
+    known = [code for code in MATERIALS if code != UNKNOWN_MATERIAL and code in squashed]
+    return max(known, key=len) if known else name
 
 
 def density(material=None):
